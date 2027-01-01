@@ -29,16 +29,16 @@ private:
     // warning), temps are high-bad. Steering is a bubble level over
     // +/-720 deg with a 5-frame smoothing window.
     NumericGauge oilpGauge{ "OILP", "PSI", Metric::OilPressure, Glyph::OilCan,
-                            &fonts::DejaVuBold147, 1.0f,
+                            &fonts::RobotoBold148, 1.0f,
                             Thresholds{ true, false, 12, 7 } };
     NumericGauge oiltGauge{ "OILT ", "F", Metric::OilTemp, Glyph::OilTemp,
-                            &fonts::DejaVuBold48, 2.0f,
+                            &fonts::RobotoBold48, 2.0f,
                             Thresholds{ true, true, 250, 270 } };
     NumericGauge ectGauge{ "ECT ", "F", Metric::CoolantTemp, Glyph::Coolant,
-                           &fonts::DejaVuBold48, 2.0f,
+                           &fonts::RobotoBold48, 2.0f,
                            Thresholds{ true, true, 225, 240 } };
     BubbleLevelGauge steerGauge{ "STEER", nullptr, Metric::Steering, Glyph::SteeringWheel,
-                                 -720, 720, &fonts::DejaVuBold48, 2.0f, 5 };
+                                 -720, 720, &fonts::RobotoBold48, 2.0f, 5 };
     PedalGauge pedalGauge;
 
 public:

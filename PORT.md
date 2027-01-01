@@ -752,3 +752,15 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   Sans Condensed, Noto Sans Mono. Barlow Semi Condensed and Saira
   Condensed were measured PROPORTIONAL by default and dropped.
   DejaVu remains in the tree until Brian picks.
+
+## Roboto (Dec 31, 2026)
+
+- Brian picked Roboto (non-condensed) from the second font round.
+  All DejaVu fonts are replaced: Roboto18 / RobotoBold18 labels,
+  Roboto12 small, RobotoBold48 values, RobotoBold148 hero (126pt ->
+  148px cell). Roboto digits verified tabular at every size used.
+  Font structs and the generated header were renamed accordingly
+  (fonts_roboto.h); the generator now downloads the Roboto TTFs
+  (Apache 2.0, see tools/fonts/NOTICE-Roboto.txt) into tools/fonts/
+  on demand, same as Font Awesome. Label ink center is unchanged
+  (Roboto Bold caps also center at 9px in the 19px cell).

@@ -9,7 +9,7 @@ void ConnectingView::render()
 {
     sprite->fillScreen(0);
     sprite->setTextColor(Color::COLOR_WHITE);
-    sprite->setFont(&fonts::DejaVu18);
+    sprite->setFont(&fonts::Roboto18);
     sprite->setTextSize(1);
     sprite->drawCenterString("Connecting...", 
                              LCD_H_RES / 2, 

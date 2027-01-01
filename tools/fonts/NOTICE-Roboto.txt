@@ -1,0 +1,4 @@
+Roboto font (Roboto_400Regular.ttf, Roboto_700Bold.ttf)
+Copyright Google LLC. Licensed under the Apache License, Version 2.0.
+https://www.apache.org/licenses/LICENSE-2.0
+Downloaded via @expo-google-fonts/roboto (jsdelivr).

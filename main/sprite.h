@@ -10,7 +10,7 @@
 // drawString / drawRightString / drawCenterString / pushSprite). This class
 // implements exactly that slice against a caller-owned framebuffer so the
 // views render unchanged. Text uses bitmap fonts generated from
-// DejaVu Sans / DejaVu Sans Bold (fonts_dejavu.h).
+// Roboto / Roboto Bold (fonts_roboto.h).
 
 #include <cstdint>
 #include <cstddef>
@@ -29,12 +29,12 @@ struct gfx_font_t {
 };
 
 namespace fonts {
-    extern const gfx_font_t DejaVu18;     // defined in fonts_dejavu.h
-    extern const gfx_font_t DejaVu12;     // defined in fonts_dejavu.h
-    extern const gfx_font_t DejaVuBold18; // defined in fonts_dejavu.h (labels)
-    extern const gfx_font_t DejaVuBold48; // defined in fonts_dejavu.h (values; tabular digits)
-    extern const gfx_font_t DejaVuBold147; // defined in fonts_dejavu.h (hero value; tabular digits)
-    extern const gfx_font_t FAIcons; // defined in fonts_dejavu.h (Font Awesome gauge icons, index = Glyph - 1)
+    extern const gfx_font_t Roboto18;     // defined in fonts_roboto.h
+    extern const gfx_font_t Roboto12;     // defined in fonts_roboto.h
+    extern const gfx_font_t RobotoBold18; // defined in fonts_roboto.h (labels)
+    extern const gfx_font_t RobotoBold48; // defined in fonts_roboto.h (values; tabular digits)
+    extern const gfx_font_t RobotoBold148; // defined in fonts_roboto.h (hero value; tabular digits)
+    extern const gfx_font_t FAIcons; // defined in fonts_roboto.h (Font Awesome gauge icons, index = Glyph - 1)
     extern const uint8_t FAIconsInkTop[];    // per-icon ink top within the FAIcons cell
     extern const uint8_t FAIconsInkHeight[]; // per-icon ink height within the FAIcons cell
 }

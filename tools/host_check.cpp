@@ -61,21 +61,21 @@ int main()
     CHECK(countLit(fb) > 0, "fillRect drew nothing");
 
     // --- fonts ---
-    sprite.setFont(&fonts::DejaVu18);
+    sprite.setFont(&fonts::Roboto18);
     sprite.setTextSize(1);
     int labelW = sprite.textWidth("OILP0 (PSI)");
-    CHECK(labelW > 60 && labelW < 200, "DejaVu18 label width implausible: %d", labelW);
-    sprite.setFont(&fonts::DejaVuBold48);
+    CHECK(labelW > 60 && labelW < 200, "Roboto18 label width implausible: %d", labelW);
+    sprite.setFont(&fonts::RobotoBold48);
     sprite.setTextSize(2);
-    CHECK(sprite.textWidth("123") == 168, "DejaVuBold48 x2 width for '123' = %d, want 168", sprite.textWidth("123"));
+    CHECK(sprite.textWidth("123") == 138, "RobotoBold48 x2 width for '123' = %d, want 138", sprite.textWidth("123"));
     sprite.setTextSize(0.55f);
-    CHECK(sprite.textWidth("123") == 45, "DejaVuBold48 x0.55 width for '123' = %d, want 45", sprite.textWidth("123"));
+    CHECK(sprite.textWidth("123") == 39, "RobotoBold48 x0.55 width for '123' = %d, want 39", sprite.textWidth("123"));
     sprite.setTextSize(0.5f);
-    CHECK(sprite.textWidth("-450") == 51, "DejaVuBold48 x0.5 width for '-450' = %d, want 51", sprite.textWidth("-450"));
-    sprite.setFont(&fonts::DejaVuBold147);
+    CHECK(sprite.textWidth("-450") == 44, "RobotoBold48 x0.5 width for '-450' = %d, want 44", sprite.textWidth("-450"));
+    sprite.setFont(&fonts::RobotoBold148);
     sprite.setTextSize(1);
-    CHECK(sprite.textWidth("74") == 176, "DejaVuBold147 width for '74' = %d, want 176", sprite.textWidth("74"));
-    CHECK(sprite.textWidth("100") == 264, "DejaVuBold147 width for '100' = %d, want 264", sprite.textWidth("100"));
+    CHECK(sprite.textWidth("74") == 144, "RobotoBold148 width for '74' = %d, want 144", sprite.textWidth("74"));
+    CHECK(sprite.textWidth("100") == 216, "RobotoBold148 width for '100' = %d, want 216", sprite.textWidth("100"));
 
     // --- flex layout ---
     {
@@ -97,11 +97,11 @@ int main()
 
     // --- text rendering incl. off-screen and negative values ---
     sprite.fillScreen(0);
-    sprite.setFont(&fonts::DejaVu18);
+    sprite.setFont(&fonts::Roboto18);
     sprite.setTextColor(Color::COLOR_WHITE);
     sprite.drawString("OILT (F)", 258, 2);
     sprite.drawString("OFFSCREEN", -500, -500);
-    sprite.setFont(&fonts::DejaVuBold48);
+    sprite.setFont(&fonts::RobotoBold48);
     sprite.setTextSize(2);
     sprite.drawRightNumber(-450, 638, 23);
     sprite.drawRightNumber(7350, 248, 23);
@@ -238,7 +238,7 @@ int main()
 
         sprite.fillScreen(0);
         NumericGauge gauge("TEST ", "F", Metric::OilTemp, Glyph::OilTemp,
-                           &fonts::DejaVuBold48, 2.0f);
+                           &fonts::RobotoBold48, 2.0f);
         gauge.draw(&sprite, {0, 0, 250, 176}, d);
         int n = 0;
         for (int i = 0; i < LCD_H_RES * LCD_V_RES; i++)
@@ -286,7 +286,7 @@ int main()
             sd.steering = steer;
             sprite.fillScreen(0);
             BubbleLevelGauge bg("STEER", nullptr, Metric::Steering, Glyph::SteeringWheel,
-                                -720, 720, &fonts::DejaVuBold48, 2.0f, 1);
+                                -720, 720, &fonts::RobotoBold48, 2.0f, 1);
             bg.draw(&sprite, {0, 0, 200, 85}, sd);
             int left = 0, right = 0;
             for (int yy = 60; yy < 85; yy++)

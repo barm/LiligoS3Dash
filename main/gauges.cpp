@@ -53,7 +53,7 @@ Rect labelRow(Sprite *sprite, Rect box, Glyph glyph, const char *label,
         glyph_ink_span(glyph, kGlyphSize, &inkLeft, &inkWidth);
         textX += inkLeft + inkWidth + kGlyphGap;
     }
-    sprite->setFont(&fonts::DejaVuBold18);
+    sprite->setFont(&fonts::RobotoBold18);
     sprite->setTextSize(1);
     sprite->setTextColor(Color::COLOR_GRAY_LIGHT);
     sprite->drawString(label, textX, inner.y);
@@ -113,7 +113,7 @@ int metric_value(Metric metric, const dash_data_t &data, OilPressureMode oilMode
 namespace {
 
 constexpr int kFaOilCan = 0, kFaTemp = 1, kFaGauge = 4, kFaDrop = 5;
-constexpr int kLabelInkCenter = 9; // DejaVuBold18 caps: ink top 3, height 12
+constexpr int kLabelInkCenter = 9; // RobotoBold18 caps: ink top 3, height 12
 
 void iconPart(Sprite *sprite, int faIndex, float dx, float dy, float cellH,
               float scale, uint16_t color)

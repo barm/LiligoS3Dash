@@ -5,7 +5,7 @@
 
 #include "sprite.h"
 #include "color.h"
-#include "fonts_dejavu.h"
+#include "fonts_roboto.h"
 #include "display.h" // Display (firmware builds only; guarded out in host builds)
 
 #include <cmath>
