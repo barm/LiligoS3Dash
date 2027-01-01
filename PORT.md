@@ -832,3 +832,8 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
 - Oil can trace retuned (threshold 170, epsilon 1.0): restores
   the thin negative-space notch under the spout that the default
   trace had filled in.
+- Steering wheel redrawn the same way: the old procedural
+  circle-and-spokes is gone. The glyph is the Phosphor Icons
+  steering-wheel (fill weight, MIT licensed), rendered to
+  coverage in tools/ref/steeringwheel.pgm and traced to a
+  vector like the others.

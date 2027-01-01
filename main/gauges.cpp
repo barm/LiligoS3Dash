@@ -117,19 +117,6 @@ void draw_glyph(Sprite *sprite, Glyph g, int x, int y, int size, uint16_t color)
 {
     if (g == Glyph::None)
         return;
-    if (g == Glyph::SteeringWheel) { // three-spoke wheel, vectorially
-        const int cx = x + size / 2 + 2, cy = y + kLabelInkCenter;
-        const int r = size / 2;
-        sprite->drawCircle(cx, cy, r, color);
-        sprite->drawCircle(cx, cy, r - 1, color); // 2px rim
-        sprite->fillCircle(cx, cy, 2, color);     // hub
-        for (int d = 0; d < 2; d++) {             // spokes, 2px
-            sprite->drawLine(cx - r + 1, cy + d, cx - 2, cy + d, color); // left
-            sprite->drawLine(cx + 2, cy + d, cx + r - 1, cy + d, color); // right
-            sprite->drawLine(cx + d, cy + 2, cx + d, cy + r - 1, color); // bottom
-        }
-        return;
-    }
     const int idx = (int)g - 1;
     const float scale = (float)size / (float)fonts::GlyphIcons.height;
     const float inkCenter = (fonts::GlyphInkTop[idx] +

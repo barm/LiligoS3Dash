@@ -198,7 +198,8 @@ def main():
     # (extracted coverage in tools/ref/), not hand-drawn: the
     # hand-drawn versions kept missing the classic proportions.
     glyph_draws = ["ref:tools/ref/oilcan.pgm:width", draw_oil_temp,
-                   "ref:tools/ref/coolant.pgm:height", None, "pedals"]
+                   "ref:tools/ref/coolant.pgm:height",
+                   "ref:tools/ref/steeringwheel.pgm:height", "pedals"]
     fa_font_cache = {}
 
     def fa_part(code, cell_h_design):
@@ -373,7 +374,7 @@ def main():
         polys = [p for p in polys if poly_area(p) > min_area]
         vec_entries.append(polys)
 
-    vec_names = {0: "oilcan", 2: "coolant"}
+    vec_names = {0: "oilcan", 2: "coolant", 3: "wheel"}
     for gi, polys in enumerate(vec_entries):
         if polys is None:
             continue
