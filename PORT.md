@@ -818,3 +818,8 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
 - Wave/bulb separation per Brian: the top wave passes entirely below the bulb with a clear gap (no overlap), TROUGH centered
   under the bulb (not a crest), crossing the bulb's lower third;
   thermometer gradations made evenly spaced (6.3 units).
+- Glyph endgame: OilCan and Coolant are no longer drawn at all.
+  They are TRACED from the references (the chart's oil can and
+  Brian's cluster photo for coolant): extracted coverage ships
+  in tools/ref/*.pgm (ASCII PGM so it pushes as text) and the
+  generator fits it into the cell. OilTemp remains vector-drawn.

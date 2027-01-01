@@ -194,7 +194,11 @@ def main():
         sine_wave(d, 39.3, 6, 50)
         thermometer(d)
 
-    glyph_draws = [draw_oil_can, draw_oil_temp, draw_coolant, None, "pedals"]
+    # OilCan and Coolant are traced from reference pictograms
+    # (extracted coverage in tools/ref/), not hand-drawn: the
+    # hand-drawn versions kept missing the classic proportions.
+    glyph_draws = ["ref:tools/ref/oilcan.pgm:width", draw_oil_temp,
+                   "ref:tools/ref/coolant.pgm:height", None, "pedals"]
     fa_font_cache = {}
 
     def fa_part(code, cell_h_design):
@@ -212,7 +216,15 @@ def main():
     g_ink = []  # (left, top, width, height) at stored resolution
     for draw_fn in glyph_draws:
         canvas = Image.new("L", (56 * SS, 42 * SS), 0)
-        if draw_fn == "pedals":
+        if isinstance(draw_fn, str) and draw_fn.startswith("ref:"):
+            _, ref_path, fit = draw_fn.split(":")
+            ref = Image.open(ref_path).convert("L")
+            scale = (52 * SS) / ref.width if fit == "width" else (41 * SS) / ref.height
+            ref = ref.resize((round(ref.width * scale), round(ref.height * scale)),
+                             Image.LANCZOS)
+            canvas.paste(ref, ((56 * SS - ref.width) // 2,
+                               (42 * SS - ref.height) // 2), ref)
+        elif draw_fn == "pedals":
             img = fa_part(GAUGE, 34)
             canvas.paste(img, (3 * SS, 4 * SS), img)
         elif draw_fn is not None:
