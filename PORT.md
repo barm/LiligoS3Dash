@@ -711,3 +711,30 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
 - Host check adds threshold boundaries, moving-average sequence,
   bubble geometry (center/ends/clamp) and bubble-follows-value
   render assertions.
+
+## ISO symbols, pedal graphics, 3-spoke wheel, PUSHED (Dec 31, 2026)
+
+- Glyphs matched to the universal ISO 2575 dash symbols (checked
+  against the standard descriptions): oil pressure = FA oil-can
+  with a droplet falling from the spout; coolant = thermometer
+  standing in two procedural wave lines; oil temp = thermometer
+  with an oil droplet at the bulb. Composites are assembled in
+  draw_glyph from FA parts (droplet U+F043 added to the icon set)
+  in a 42-unit design space with measured composite ink boxes.
+- Steering wheel glyph is procedural again (FA's is Pro-only):
+  2px rim, hub, and three spokes -- left, right, bottom -- like a
+  supercar wheel.
+- PedalGauge no longer draws the throttle/brake bar: it draws two
+  pedals (wide red brake left, narrow white throttle right) that
+  fill from the bottom by percentage, captioned BRAKE / THROTTLE.
+- PUSHED to barm/LiligoS3Dash main (batch commit bea2c68f + 11
+  single-file delete commits for the renames/dropped view; the
+  GitHub App's delete_file is one file per commit and parallel
+  deletes race the branch ref). Remote tree verified blob-for-blob
+  against the local tree. Exceptions: .github/workflows/build.yml
+  still cannot be pushed by the App (no workflows permission), and
+  tools/fonts/fa-solid-900.ttf is gitignored -- gen_fonts.py now
+  downloads the pinned FA 6.5.2 TTF when it is missing.
+- Font options rendered for Brian's pick (DejaVu vs Liberation Sans
+  vs Noto Sans, same frame each): awaiting his choice; the generated
+  header currently in tree is DejaVu.
