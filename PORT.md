@@ -734,6 +734,6 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   still cannot be pushed by the App (no workflows permission), and
   tools/fonts/fa-solid-900.ttf is gitignored -- gen_fonts.py now
   downloads the pinned FA 6.5.2 TTF when it is missing.
-- Font options rendered for Brian's pick (DejaVu vs Liberation Sans
-  vs Noto Sans, same frame each): awaiting his choice; the generated
-  header currently in tree is DejaVu.
+- Font options rendered (DejaVu vs Liberation Sans vs Noto Sans,
+  same frame each): Brian picked DejaVu (Dec 31, 2026) -- which is
+  what the tree already had, so no change was needed.
