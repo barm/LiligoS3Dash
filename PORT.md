@@ -823,3 +823,9 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   Brian's cluster photo for coolant): extracted coverage ships
   in tools/ref/*.pgm (ASCII PGM so it pushes as text) and the
   generator fits it into the cell. OilTemp remains vector-drawn.
+- Vector pass (Brian's ask): OilCan and Coolant are now true
+  vector glyphs. The generator traces the stored bitmap with
+  marching squares + Douglas-Peucker (97 points total) and emits
+  fixed-point polygons; Sprite::drawVectorGlyph fills them
+  even-odd with 4x4 supersampled AA. Raster table remains for
+  OilTemp and Pedals.

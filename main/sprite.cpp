@@ -299,3 +299,55 @@ void Sprite::flush(Display *display)
     (void)display;
 #endif
 }
+
+void Sprite::drawVectorGlyph(const fonts::VectorGlyph &vg, int x, int y, float scale, uint16_t color)
+{
+    if (!vg.points || vg.polyCount == 0 || scale <= 0)
+        return;
+    // Ink bounds in cell coords, from the polygon points.
+    float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
+    int total = 0;
+    for (int p = 0; p < vg.polyCount; p++)
+        total += vg.counts[p];
+    for (int i = 0; i < total; i++) {
+        const float px = vg.points[2 * i] / 64.0f, py = vg.points[2 * i + 1] / 64.0f;
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+    }
+    const int ox0 = x + (int)floorf(minX * scale), ox1 = x + (int)ceilf(maxX * scale);
+    const int oy0 = y + (int)floorf(minY * scale), oy1 = y + (int)ceilf(maxY * scale);
+    for (int oy = oy0; oy < oy1; oy++) {
+        for (int ox = ox0; ox < ox1; ox++) {
+            int insideCount = 0;
+            for (int sy = 0; sy < 4; sy++) {
+                for (int sx = 0; sx < 4; sx++) {
+                    const float qx = ((ox - x) + (sx + 0.5f) / 4.0f) / scale;
+                    const float qy = ((oy - y) + (sy + 0.5f) / 4.0f) / scale;
+                    bool inside = false;
+                    int ofs = 0;
+                    for (int p = 0; p < vg.polyCount; p++) {
+                        const int n = vg.counts[p];
+                        int j = n - 1;
+                        for (int i = 0; i < n; i++) {
+                            const float xi = vg.points[2 * (ofs + i)] / 64.0f;
+                            const float yi = vg.points[2 * (ofs + i) + 1] / 64.0f;
+                            const float xj = vg.points[2 * (ofs + j)] / 64.0f;
+                            const float yj = vg.points[2 * (ofs + j) + 1] / 64.0f;
+                            if ((yi > qy) != (yj > qy) &&
+                                qx < (xj - xi) * (qy - yi) / (yj - yi) + xi)
+                                inside = !inside;
+                            j = i;
+                        }
+                        ofs += n;
+                    }
+                    if (inside)
+                        insideCount++;
+                }
+            }
+            if (insideCount > 0)
+                blendPixel(ox, oy, color, insideCount * 255 / 16);
+        }
+    }
+}

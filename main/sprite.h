@@ -39,6 +39,12 @@ namespace fonts {
     extern const uint8_t GlyphInkTop[];
     extern const uint8_t GlyphInkWidth[];
     extern const uint8_t GlyphInkHeight[];
+    struct VectorGlyph {
+        const int16_t *points; // x,y pairs, stored-cell coords x64
+        const uint8_t *counts; // points per polygon
+        uint8_t polyCount;
+    };
+    extern const VectorGlyph VectorGlyphs[5]; // traced vectors (OilCan, Coolant); null elsewhere
 }
 
 class Sprite
@@ -79,6 +85,10 @@ public:
     void drawRightString(const char *text, int x, int y);
     void drawCenterString(const char *text, int x, int y);
     void drawIcon(const gfx_font_t *font, int index, int x, int y); // one glyph by index, current size/color
+    // Fill a vector glyph (fonts::VectorGlyph, stored-cell coords)
+    // with an even-odd rule and 4x4 supersampled antialiasing.
+    // (x, y) is the cell origin, scale maps cell px to output px.
+    void drawVectorGlyph(const fonts::VectorGlyph &vg, int x, int y, float scale, uint16_t color);
 
     // Helpers carried over from the old LGFX_Sprite subclass (sprite.h).
     void progressBarFromBottom(int x, int y, int width, int height, double percent, uint16_t color);

@@ -134,10 +134,14 @@ void draw_glyph(Sprite *sprite, Glyph g, int x, int y, int size, uint16_t color)
     const float scale = (float)size / (float)fonts::GlyphIcons.height;
     const float inkCenter = (fonts::GlyphInkTop[idx] +
                              fonts::GlyphInkHeight[idx] / 2.0f) * scale;
+    const int cellY = y + kLabelInkCenter - (int)lroundf(inkCenter);
+    if (fonts::VectorGlyphs[idx].points) { // traced vector glyph
+        sprite->drawVectorGlyph(fonts::VectorGlyphs[idx], x, cellY, scale, color);
+        return;
+    }
     sprite->setTextColor(color);
     sprite->setTextSize(scale);
-    sprite->drawIcon(&fonts::GlyphIcons, idx, x,
-                     y + kLabelInkCenter - (int)lroundf(inkCenter));
+    sprite->drawIcon(&fonts::GlyphIcons, idx, x, cellY);
 }
 
 GaugeState threshold_state(const Thresholds &t, int value)

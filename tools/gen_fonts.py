@@ -254,6 +254,139 @@ def main():
         "    glyphicons_bitmaps, glyphicons_offsets, glyphicons_widths, glyphicons_widths,\n"
         "};")
 
+    # Vector traces of the two reference-traced glyphs: marching
+    # squares over the stored bitmap's coverage, Douglas-Peucker
+    # simplified, emitted as fixed-point polygons (stored-cell
+    # coords x64). The firmware fills them with an even-odd rule
+    # and 4x4 supersampling, so OilCan and Coolant are true vector
+    # glyphs; the raster table above remains for the other glyphs.
+    import math as _math
+
+    def marching_squares(field, thresh):
+        h, w = field.shape
+        edge_pt = {}
+
+        def h_edge(x, y):
+            k = ("h", x, y)
+            if k not in edge_pt:
+                v0, v1 = field[y, x], field[y, x + 1]
+                t = (thresh - v0) / (v1 - v0) if v1 != v0 else 0.5
+                edge_pt[k] = (x + t, float(y))
+            return edge_pt[k]
+
+        def v_edge(x, y):
+            k = ("v", x, y)
+            if k not in edge_pt:
+                v0, v1 = field[y, x], field[y + 1, x]
+                t = (thresh - v0) / (v1 - v0) if v1 != v0 else 0.5
+                edge_pt[k] = (float(x), y + t)
+            return edge_pt[k]
+
+        segs = []
+        for y in range(h - 1):
+            for x in range(w - 1):
+                c = ((field[y, x] > thresh) * 1 | (field[y, x + 1] > thresh) * 2 |
+                     (field[y + 1, x + 1] > thresh) * 4 | (field[y + 1, x] > thresh) * 8)
+                if c == 0 or c == 15:
+                    continue
+                T, R, B, L = h_edge(x, y), v_edge(x + 1, y), h_edge(x, y + 1), v_edge(x, y)
+                table = {1: [(L, T)], 2: [(T, R)], 3: [(L, R)], 4: [(R, B)],
+                         5: [(L, T), (R, B)], 6: [(T, B)], 7: [(L, B)], 8: [(B, L)],
+                         9: [(T, B)], 10: [(T, R), (B, L)], 11: [(R, B)], 12: [(L, R)],
+                         13: [(T, R)], 14: [(L, T)]}
+                segs.extend(table[c])
+        from collections import defaultdict
+        by_point = defaultdict(list)
+        for i, (a, b) in enumerate(segs):
+            by_point[a].append((i, b))
+            by_point[b].append((i, a))
+        used = [False] * len(segs)
+        polys = []
+        for i, (a, b) in enumerate(segs):
+            if used[i]:
+                continue
+            used[i] = True
+            poly = [a, b]
+            while poly[-1] != poly[0]:
+                nxt = None
+                for j, other in by_point.get(poly[-1], []):
+                    if not used[j]:
+                        nxt = (j, other)
+                        break
+                if nxt is None:
+                    break
+                used[nxt[0]] = True
+                poly.append(nxt[1])
+            if len(poly) > 3:
+                polys.append(poly[:-1] if poly[-1] == poly[0] else poly)
+        return polys
+
+    def simplify(poly, eps):
+        if len(poly) < 4:
+            return poly
+
+        def perp(p, a, b):
+            if a == b:
+                return _math.hypot(p[0] - a[0], p[1] - a[1])
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            return abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / _math.hypot(dx, dy)
+
+        keep = [False] * len(poly)
+        keep[0] = keep[-1] = True
+        stack = [(0, len(poly) - 1)]
+        while stack:
+            i0, i1 = stack.pop()
+            dmax, imax = 0, -1
+            for i in range(i0 + 1, i1):
+                dd = perp(poly[i], poly[i0], poly[i1])
+                if dd > dmax:
+                    dmax, imax = dd, i
+            if dmax > eps and imax > 0:
+                keep[imax] = True
+                stack.append((i0, imax))
+                stack.append((imax, i1))
+        return [p for p, k in zip(poly, keep) if k]
+
+    def poly_area(p):
+        return abs(sum(p[i][0] * p[(i + 1) % len(p)][1] -
+                       p[(i + 1) % len(p)][0] * p[i][1] for i in range(len(p)))) / 2
+
+    vec_entries = []
+    for gi, draw_fn in enumerate(glyph_draws):
+        if not (isinstance(draw_fn, str) and draw_fn.startswith("ref:")):
+            vec_entries.append(None)
+            continue
+        canvas = Image.new("L", (56 * SS, 42 * SS), 0)
+        _, ref_path, fit = draw_fn.split(":")
+        ref = Image.open(ref_path).convert("L")
+        scale = (52 * SS) / ref.width if fit == "width" else (41 * SS) / ref.height
+        ref = ref.resize((round(ref.width * scale), round(ref.height * scale)), Image.LANCZOS)
+        canvas.paste(ref, ((56 * SS - ref.width) // 2, (42 * SS - ref.height) // 2), ref)
+        small = canvas.resize((56 * OUT, 42 * OUT), Image.LANCZOS)
+        import numpy as _np
+        field = _np.asarray(small).astype(float)
+        polys = [simplify(p, 1.6) for p in marching_squares(field, 110)]
+        polys = [p for p in polys if poly_area(p) > 6]
+        vec_entries.append(polys)
+
+    vec_names = {0: "oilcan", 2: "coolant"}
+    for gi, polys in enumerate(vec_entries):
+        if polys is None:
+            continue
+        nm = vec_names[gi]
+        pts = [round(v * 64) for p in polys for pt in p for v in pt]
+        lines.append(emit_array(f"vec_{nm}_points", pts, suffix="int16_t"))
+        lines.append(emit_array(f"vec_{nm}_counts", [len(p) for p in polys], suffix="uint8_t"))
+    # (The VectorGlyph struct itself is declared in sprite.h.)
+    vg = []
+    for gi, polys in enumerate(vec_entries):
+        if polys is None:
+            vg.append("    {nullptr, nullptr, 0},")
+        else:
+            nm = vec_names[gi]
+            vg.append(f"    {{vec_{nm}_points, vec_{nm}_counts, {len(polys)}}},")
+    structs.append("const VectorGlyph VectorGlyphs[5] = {\n" + "\n".join(vg) + "\n};")
+
     lines.append("namespace fonts {")
     lines.extend(structs)
     lines.append("} // namespace fonts")
