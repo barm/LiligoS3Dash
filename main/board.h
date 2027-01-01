@@ -60,8 +60,8 @@ static constexpr uint8_t kDefaultBrightness = 255; // 0-255
 // controller routes to any GPIO via the GPIO matrix, so the wired CAN
 // data source uses these pins. Consequence: UART0 is unavailable, the
 // console runs on USB Serial/JTAG (see sdkconfig.defaults).
-// The AMOLED build uses the same two GPIOs (its UART0 pins); that wiring
-// has not been tried on hardware yet.
+// The AMOLED build uses the same two GPIOs (its UART0 pins). It has only
+// been tried as the bench CAN sender, not as a wired dash.
 #define PIN_TWAI_TX 43
 #define PIN_TWAI_RX 44
 

@@ -911,6 +911,11 @@ That answers the open question under "Breakout board findings".
 
 Bench CAN sender: `sdkconfig.defaults.can-sender` on top of the mock
 build plays the simulation as CAN frames, 300 a second. Without
-transceivers, wire the sender's GPIO43 to the dash's GPIO44 and ground
-to ground, nothing else, with the breakout disconnected. It uses our own
-understanding of the frame layouts, so it cannot prove the car's.
+transceivers, wire GPIO44 to GPIO44 and ground to ground, with the
+breakout disconnected: the sender transmits on its RX pin and leaves
+GPIO43 undriven, so a straight 4-pin cable between the 43/44 connectors
+works too (it also joins the two 3.3 V rails, so bench use only). The
+Long has a second, identical connector labeled 10/15: not that one. It
+uses our own understanding of the frame layouts, so it cannot prove the
+car's. Bench result, 2027-01-01: the Long showed the AMOLED's simulated
+drive over the wire.

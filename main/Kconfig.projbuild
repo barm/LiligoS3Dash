@@ -51,12 +51,13 @@ config S3DASH_BENCH_CAN_SENDER
     default n
     help
         Turns this board into a stand-in for the car: the simulation is
-        shown on screen and sent on PIN_TWAI_TX as the five CAN frames
+        shown on screen and sent on PIN_TWAI_RX as the five CAN frames
         the dash reads. It sends without waiting for acknowledgments,
         because the dash only listens. NEVER connect it to a car.
 
         It works without CAN transceivers: wire this board's
-        PIN_TWAI_TX to the dash's PIN_TWAI_RX, and ground to ground.
+        PIN_TWAI_RX to the dash's PIN_TWAI_RX, and ground to ground.
+        It sends on the RX pin so that a straight cable works.
 
 config S3DASH_DATA_STALE_TIMEOUT_MS
     int "Data staleness timeout in ms"

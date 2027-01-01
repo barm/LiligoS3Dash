@@ -241,19 +241,22 @@ static void vTask_LCD(void *pvParameters)
 #if CONFIG_S3DASH_BENCH_CAN_SENDER
 // Bench stand-in for the car (see Kconfig.projbuild): sends the
 // simulated values as CAN frames. Nothing acknowledges them, hence the
-// no-ack mode and self-reception flag. A CAN controller must read back
-// its own bits, so RX listens on the TX pin; that needs no second wire.
+// no-ack mode and self-reception flag. It sends on PIN_TWAI_RX, the pin
+// the dash receives on, so RX joins RX and PIN_TWAI_TX stays undriven. A
+// CAN controller must read back its own bits, so its RX is the same pin.
+static constexpr gpio_num_t kSenderPin = (gpio_num_t)PIN_TWAI_RX;
+
 static void bench_sender_start()
 {
     twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
-        (gpio_num_t)PIN_TWAI_TX, (gpio_num_t)PIN_TWAI_TX, TWAI_MODE_NO_ACK);
+        kSenderPin, kSenderPin, TWAI_MODE_NO_ACK);
     g_config.tx_queue_len = 10;
     const twai_timing_config_t t_config = *twai_timing_for_kbps(CONFIG_S3DASH_TWAI_BITRATE_KBPS);
     const twai_filter_config_t f_config = {.acceptance_code = 0, .acceptance_mask = 0, .single_filter = true};
     ESP_ERROR_CHECK(twai_driver_install(&g_config, &t_config, &f_config));
     ESP_ERROR_CHECK(twai_start());
     ESP_LOGW("SENDER", "bench CAN sender on GPIO%d @ %d kbit/s: never connect to a car",
-             PIN_TWAI_TX, CONFIG_S3DASH_TWAI_BITRATE_KBPS);
+             (int)kSenderPin, CONFIG_S3DASH_TWAI_BITRATE_KBPS);
 }
 
 static void bench_sender_send(const dash_data_t &data)
