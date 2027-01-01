@@ -11,9 +11,36 @@ constexpr int kGlyphSize = 19;
 constexpr int kGlyphGap = 8;
 constexpr int kBarLabelGap = 12; // extra space between the pedal label and its bar
 
+// Ink span of a glyph drawn at slot x with the given size: {left
+// offset, width} in px. Composite ink boxes were measured from the
+// rasterized parts (design units); the wheel is drawn in px.
+void glyph_ink_span(Glyph g, int size, int *left, int *width)
+{
+    const float s = (float)size / 42.0f;
+    int dLeft = 0, dWidth = 42;
+    switch (g) {
+    case Glyph::OilCan: dLeft = 0; dWidth = 48; break;
+    case Glyph::OilTemp: dLeft = 7; dWidth = 33; break;
+    case Glyph::Coolant: dLeft = 2; dWidth = 37; break;
+    case Glyph::Pedals: dLeft = 1; dWidth = 38; break;
+    case Glyph::SteeringWheel:
+        *left = 2;
+        *width = size + 1; // rim diameter incl. stroke
+        return;
+    case Glyph::None:
+        *left = 0;
+        *width = 0;
+        return;
+    }
+    *left = (int)lroundf(dLeft * s);
+    *width = (int)lroundf(dWidth * s);
+}
+
 // Label row of a metric cell: glyph (if any) + label text. Returns
 // the value zone below the label row. Cells have no border -- the
-// view separates them with divider lines (see DashView).
+// view separates them with divider lines (see DashView). The label
+// starts a fixed gap after the glyph's INK (not its cell), so the
+// visible spacing is the same for every glyph.
 Rect labelRow(Sprite *sprite, Rect box, Glyph glyph, const char *label,
               const char *label2, uint16_t label2Color)
 {
@@ -22,7 +49,9 @@ Rect labelRow(Sprite *sprite, Rect box, Glyph glyph, const char *label,
     if (glyph != Glyph::None) {
         draw_glyph(sprite, glyph, inner.x, inner.y, kGlyphSize,
                    Color::COLOR_GRAY_LIGHT);
-        textX += kGlyphSize + kGlyphGap;
+        int inkLeft, inkWidth;
+        glyph_ink_span(glyph, kGlyphSize, &inkLeft, &inkWidth);
+        textX += inkLeft + inkWidth + kGlyphGap;
     }
     sprite->setFont(&fonts::DejaVuBold18);
     sprite->setTextSize(1);
