@@ -3,12 +3,14 @@
 
 // Button input, display-mode state and the 100 ms tick timer.
 //
-// Two buttons cycle the display mode and the oil-pressure sensor
-// selection. Their GPIO ISR only updates the packed atomic mode word
-// and flags a pending NVS write; the LCD task performs the write later
-// via persist_display_mode_if_changed() (the ISR never touches NVS).
+// One button cycles the oil-pressure sensor selection (the display
+// mode is fixed: the dash view is the only view, so the former
+// display-mode button is no longer configured -- see PORT.md). The
+// GPIO ISR only updates the packed atomic mode word and flags a
+// pending NVS write; the LCD task performs the write later via
+// persist_display_mode_if_changed() (the ISR never touches NVS).
 // The tick timer drives the low-oil-pressure alarm flash
-// (invert_color, consumed by DashMountedView via the LCD task).
+// (invert_color, consumed by DashView via the LCD task).
 //
 // The display mode is persisted in NVS as one u32: the DisplayMode in
 // the low 16 bits, the OilPressureMode in the high 16 bits. That
@@ -20,7 +22,7 @@
 #include <atomic>
 #include <cstdint>
 
-#include "views/DashMountedView.h" // DisplayMode, OilPressureMode
+#include "views/dash_view.h" // DisplayMode, OilPressureMode
 
 extern std::atomic<uint32_t> atomic_display_mode;
 extern std::atomic<bool> invert_color;
@@ -41,20 +43,14 @@ constexpr OilPressureMode oil_pressure_mode_of(uint32_t raw)
     return static_cast<OilPressureMode>(static_cast<uint16_t>((raw >> 16) & 0xFFFF));
 }
 
-// Button cycling wraps within each enum's two values.
-constexpr DisplayMode next_display_mode(DisplayMode mode)
-{
-    return mode == DisplayMode::STEERING_WHEEL_MOUNT ? DisplayMode::DASH_MOUNT
-                                                     : DisplayMode::STEERING_WHEEL_MOUNT;
-}
-
+// The oil-pressure button cycles between the two sensors.
 constexpr OilPressureMode next_oil_pressure_mode(OilPressureMode mode)
 {
     return mode == OilPressureMode::OILP_1 ? OilPressureMode::OILP_0 : OilPressureMode::OILP_1;
 }
 
-// Configure both button GPIOs (posedge interrupt + glitch filter).
-// Init path: failures abort via ESP_ERROR_CHECK.
+// Configure the oil-pressure button GPIO (posedge interrupt + glitch
+// filter). Init path: failures abort via ESP_ERROR_CHECK.
 void configure_button_inputs();
 
 // Load the persisted mode from NVS into atomic_display_mode,

@@ -54,7 +54,7 @@ static constexpr uint8_t kDefaultBrightness = 255;
 // this firmware drives it. Once Brian confirms which header IO the
 // buzzer line lands on, set PIN_BUZZER to it and hook the drive into
 // the oil-pressure alarm (see tick_timer_cb in input.cpp and
-// DashMountedView's inverted-color alarm). -1 = not connected.
+// DashView's inverted-color alarm). -1 = not connected.
 #define PIN_BUZZER (-1)
 
 #ifndef S3DASH_HOST_TEST

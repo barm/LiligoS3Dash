@@ -72,7 +72,7 @@ private:
     DisconnectCallback disconnect_cb_ = nullptr;
 };
 
-// Entry points used by S3Dash.cpp (the API the old ble.h exposed);
+// Entry points used by main.cpp (the API the old ble.h exposed);
 // they forward to the singleton client.
 void ble_init();
 void set_ble_notify_callback(CanmimClient::NotifyCallback notify_func);

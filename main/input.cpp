@@ -1,5 +1,5 @@
 // Button input, display-mode persistence and the alarm tick timer.
-// See input.h for the design notes. Moved out of S3Dash.cpp unchanged
+// See input.h for the design notes. Moved out of main.cpp (then S3Dash.cpp) unchanged
 // in behavior (the NVS packing, ISR flow and alarm predicate are the
 // ones the monolith had).
 
@@ -17,7 +17,7 @@
 #include "nvs_flash.h"
 
 #include "dash_data.h"
-#include "lcd.h" // PIN_BUTTON_* come from board.h via lcd.h
+#include "display.h" // PIN_BUTTON_* come from board.h via display.h
 
 std::atomic<uint32_t> atomic_display_mode = 0;
 std::atomic<bool> invert_color = false;
@@ -70,7 +70,7 @@ void restore_display_mode()
     if (err == ESP_OK) {
         mode = display_mode_of(nvs_display_mode);
         oilp = oil_pressure_mode_of(nvs_display_mode);
-        if (mode > DisplayMode::STEERING_WHEEL_MOUNT || oilp > OilPressureMode::OILP_1) {
+        if (mode != DisplayMode::DASH_MOUNT || oilp > OilPressureMode::OILP_1) {
             ESP_LOGW("DISPLAY MODE", "Unknown display mode. Revert to default");
             mode = DisplayMode::DASH_MOUNT;
             oilp = OilPressureMode::OILP_0;
@@ -95,18 +95,18 @@ void persist_display_mode_if_changed()
 }
 
 // ---------------------------------------------------------------------
-// Button GPIOs and the mode-cycling ISR.
+// Button GPIO and the oil-pressure-cycling ISR. (The display mode is
+// fixed at DASH_MOUNT -- the dash view is the only view -- so the
+// former display-mode button on PIN_BUTTON_MODE is not configured.)
 
 static void IRAM_ATTR gpio_interrupt_handler(void *args)
 {
     const uint32_t pinNumber = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(args));
+    if (pinNumber != PIN_BUTTON_OILP)
+        return;
     const uint32_t rawMode = atomic_display_mode;
     DisplayMode mode = display_mode_of(rawMode);
-    OilPressureMode oilp = oil_pressure_mode_of(rawMode);
-    if (pinNumber == PIN_BUTTON_MODE)
-        mode = next_display_mode(mode);
-    if (pinNumber == PIN_BUTTON_OILP)
-        oilp = next_oil_pressure_mode(oilp);
+    OilPressureMode oilp = next_oil_pressure_mode(oil_pressure_mode_of(rawMode));
     atomic_display_mode = pack_display_mode(mode, oilp);
     nvs_mode_changed = true;
 }
@@ -134,7 +134,6 @@ static void configureInputOnPin(gpio_num_t pin)
 void configure_button_inputs()
 {
     configureInputOnPin((gpio_num_t)PIN_BUTTON_OILP);
-    configureInputOnPin((gpio_num_t)PIN_BUTTON_MODE);
 }
 
 // ---------------------------------------------------------------------
@@ -142,7 +141,7 @@ void configure_button_inputs()
 
 // At or above kOilAlarmMinRpm, if the selected sensor reads below
 // kOilAlarmMinPressurePsi the dash flashes (tick_timer_cb toggles
-// invert_color; DashMountedView renders the alarm highlight while it
+// invert_color; DashView renders the alarm highlight while it
 // is set).
 static constexpr int kOilAlarmMinRpm = 3500;
 static constexpr int kOilAlarmMinPressurePsi = 35;

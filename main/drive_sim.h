@@ -1,13 +1,13 @@
 #ifndef S3DASH_DRIVE_SIM_H
 #define S3DASH_DRIVE_SIM_H
 
-// Driving simulation used by the MOCK data source (see S3Dash.cpp).
+// Driving simulation used by the MOCK data source (see main.cpp).
 //
 // A small phase state machine that produces correlated, always-moving
 // dash data -- "simulate driving around", not static numbers:
 //   cold start at fast idle with coolant/oil temps climbing over minutes,
-//   pull away, acceleration runs through the gears to near redline (so
-//   DashData::calcRpmLevel sequences the shift lights), lift + brake
+//   pull away, acceleration runs through the gears to near redline
+//   (through every DashData::calcRpmLevel shift band), lift + brake
 //   spike + steering sweep into corners, throttle blips on downshifts,
 //   cruise phases, an occasional stop, then it loops with variation.
 //

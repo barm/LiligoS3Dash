@@ -5,7 +5,7 @@
 // (gamma/colors), the LilyGO vendor init sequence can be dropped in via
 // axs15231b_vendor_config_t.init_cmds without touching this file's logic.
 
-#include "lcd.h"
+#include "display.h"
 
 #include "driver/ledc.h"
 #include "driver/spi_master.h"

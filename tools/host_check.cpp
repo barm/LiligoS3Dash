@@ -1,7 +1,7 @@
 // Host-side sanity check for the T-Display-S3 Long port.
 //
 // Compiles the ESP-IDF-free parts of the firmware (framebuffer canvas,
-// generated fonts, all three views, driving simulation) with a desktop
+// generated fonts, both views, driving simulation) with a desktop
 // g++ and exercises them: drawing must stay in bounds, text must land,
 // and the driving sim must actually drive -- gears, corners, warm-up.
 //
@@ -13,16 +13,16 @@
 #include <cstring>
 #include <cmath>
 
-#include "gfx_canvas.h"
+#include "sprite.h"
+#include "layout.h"
+#include "gauges.h"
 #include "ble_state.h"
 #include "color.h"
 #include "dash_data.h"
+#include "display.h"
 #include "drive_sim.h"
-#include "lcd.h"
-#include "sprite.h"
-#include "views/ConnectingView.h"
-#include "views/DashMountedView.h"
-#include "views/SteeringWheelMountedView.h"
+#include "views/connecting_view.h"
+#include "views/dash_view.h"
 
 static int failures = 0;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); failures++; } } while (0)
@@ -65,13 +65,35 @@ int main()
     sprite.setTextSize(1);
     int labelW = sprite.textWidth("OILP0 (PSI)");
     CHECK(labelW > 60 && labelW < 200, "DejaVu18 label width implausible: %d", labelW);
-    sprite.setFont(&fonts::Font7);
+    sprite.setFont(&fonts::DejaVuBold48);
     sprite.setTextSize(2);
-    CHECK(sprite.textWidth("123") == 192, "Font7 x2 width for '123' = %d, want 192", sprite.textWidth("123"));
+    CHECK(sprite.textWidth("123") == 168, "DejaVuBold48 x2 width for '123' = %d, want 168", sprite.textWidth("123"));
     sprite.setTextSize(0.55f);
-    CHECK(sprite.textWidth("123") == 54, "Font7 x0.55 width for '123' = %d, want 54", sprite.textWidth("123"));
+    CHECK(sprite.textWidth("123") == 45, "DejaVuBold48 x0.55 width for '123' = %d, want 45", sprite.textWidth("123"));
     sprite.setTextSize(0.5f);
-    CHECK(sprite.textWidth("-450") == 64, "Font7 x0.5 width for '-450' = %d, want 64", sprite.textWidth("-450"));
+    CHECK(sprite.textWidth("-450") == 51, "DejaVuBold48 x0.5 width for '-450' = %d, want 51", sprite.textWidth("-450"));
+    sprite.setFont(&fonts::DejaVuBold147);
+    sprite.setTextSize(1);
+    CHECK(sprite.textWidth("74") == 176, "DejaVuBold147 width for '74' = %d, want 176", sprite.textWidth("74"));
+    CHECK(sprite.textWidth("100") == 264, "DejaVuBold147 width for '100' = %d, want 264", sprite.textWidth("100"));
+
+    // --- flex layout ---
+    {
+        Rect out[3];
+        const FlexItem rootItems[3] = { {250, 0}, {176, 0}, {0, 1} };
+        flex_layout({0, 0, 640, 180}, FlexDir::Row, 2, 6, rootItems, 3, out);
+        CHECK(out[0].x == 2 && out[0].w == 250 && out[0].h == 176,
+              "flex root col0 = {%d,%d,%d,%d}", out[0].x, out[0].y, out[0].w, out[0].h);
+        CHECK(out[1].x == 258 && out[1].w == 176,
+              "flex root col1 = {%d,%d}", out[1].x, out[1].w);
+        CHECK(out[2].x == 440 && out[2].w == 198,
+              "flex root col2 = {%d,%d}", out[2].x, out[2].w);
+        Rect cells[2];
+        const FlexItem growItems[2] = { {0, 1}, {0, 1} };
+        flex_layout({0, 0, 100, 176}, FlexDir::Column, 0, 6, growItems, 2, cells);
+        CHECK(cells[0].h == 85 && cells[1].y == 91 && cells[1].h == 85,
+              "flex grow split = {%d, %d@%d}", cells[0].h, cells[1].h, cells[1].y);
+    }
 
     // --- text rendering incl. off-screen and negative values ---
     sprite.fillScreen(0);
@@ -79,7 +101,7 @@ int main()
     sprite.setTextColor(Color::COLOR_WHITE);
     sprite.drawString("OILT (F)", 258, 2);
     sprite.drawString("OFFSCREEN", -500, -500);
-    sprite.setFont(&fonts::Font7);
+    sprite.setFont(&fonts::DejaVuBold48);
     sprite.setTextSize(2);
     sprite.drawRightNumber(-450, 638, 23);
     sprite.drawRightNumber(7350, 248, 23);
@@ -88,30 +110,16 @@ int main()
     // --- views with plausible data ---
     dash_data_t data = { 6800, 62, 60, 221, 198, 85, 0, -320 };
     sprite.fillScreen(0);
-    DashMountedView dash(&sprite);
+    DashView dash(&sprite);
     dash.setOilP(OilPressureMode::OILP_0);
     dash.setInvertColor(false);
     dash.render(&data);
     long dashPx = countLit(fb);
-    CHECK(dashPx > 3000, "DashMountedView lit too few pixels: %ld", dashPx);
+    CHECK(dashPx > 3000, "DashView lit too few pixels: %ld", dashPx);
 
     dash.setInvertColor(true); // alarm highlight path
     dash.render(&data);
     CHECK(countLit(fb) > dashPx, "alarm render should light the highlight rect");
-
-    sprite.fillScreen(0);
-    SteeringWheelMountedView wheel(&sprite);
-    wheel.render(&data);
-    CHECK(countLit(fb) > 3000, "SteeringWheelMountedView lit too few pixels: %ld", countLit(fb));
-
-    data.rpm = 7400; // SHIFT band
-    sprite.fillScreen(0);
-    wheel.render(&data);
-    long shiftPx = countLit(fb);
-    data.rpm = 2000; // no shift lights
-    sprite.fillScreen(0);
-    wheel.render(&data);
-    CHECK(shiftPx > countLit(fb), "shift lights did not add pixels at high RPM");
 
     sprite.fillScreen(0);
     ConnectingView(&sprite).render();
@@ -201,6 +209,96 @@ int main()
         // Out-of-order events are no-ops.
         CHECK(ble_link_transition(S::kScanning, E::kServiceFound) == S::kScanning, "BLE: service found while scanning ignored");
         CHECK(ble_link_transition(S::kScanning, E::kConnected) == S::kScanning, "BLE: connected while scanning ignored");
+    }
+
+    // --- gauges: metric extraction, glyphs, rendering ---
+    {
+        dash_data_t d{};
+        d.oil_pressure0 = 74; d.oil_pressure1 = 61; d.oil_temp = 201;
+        d.engine_coolant_temp = 196; d.steering = -450;
+        d.throttle_per = 80; d.brake_per = 25;
+        CHECK(metric_value(Metric::OilPressure, d, OilPressureMode::OILP_0) == 74, "metric oilp0");
+        CHECK(metric_value(Metric::OilPressure, d, OilPressureMode::OILP_1) == 61, "metric oilp1");
+        CHECK(metric_value(Metric::OilTemp, d, OilPressureMode::OILP_0) == 201, "metric oilt");
+        CHECK(metric_value(Metric::CoolantTemp, d, OilPressureMode::OILP_0) == 196, "metric ect");
+        CHECK(metric_value(Metric::Steering, d, OilPressureMode::OILP_0) == -450, "metric steer");
+        CHECK(metric_value(Metric::Throttle, d, OilPressureMode::OILP_0) == 80, "metric throttle");
+        CHECK(metric_value(Metric::Brake, d, OilPressureMode::OILP_0) == 25, "metric brake");
+
+        const Glyph glyphs[] = { Glyph::OilCan, Glyph::OilTemp, Glyph::Coolant,
+                                 Glyph::SteeringWheel, Glyph::Pedals };
+        for (Glyph g : glyphs) {
+            sprite.fillScreen(0);
+            draw_glyph(&sprite, g, 10, 10, 19, Color::COLOR_WHITE);
+            int n = 0;
+            for (int i = 0; i < LCD_H_RES * LCD_V_RES; i++)
+                if (fb[i]) n++;
+            CHECK(n > 15, "glyph %d drew only %d px", (int)g, n);
+        }
+
+        sprite.fillScreen(0);
+        NumericGauge gauge("TEST ", "F", Metric::OilTemp, Glyph::OilTemp,
+                           &fonts::DejaVuBold48, 2.0f);
+        gauge.draw(&sprite, {0, 0, 250, 176}, d);
+        int n = 0;
+        for (int i = 0; i < LCD_H_RES * LCD_V_RES; i++)
+            if (fb[i]) n++;
+        CHECK(n > 1000, "NumericGauge drew only %d px", n);
+
+        sprite.fillScreen(0);
+        PedalGauge pedals;
+        pedals.draw(&sprite, {0, 0, 250, 85}, d);
+        n = 0;
+        for (int i = 0; i < LCD_H_RES * LCD_V_RES; i++)
+            if (fb[i]) n++;
+        CHECK(n > 500, "PedalGauge drew only %d px", n);
+
+        // Thresholds: high-bad and low-bad, boundaries inclusive.
+        const Thresholds temp{ true, true, 250, 270 };
+        CHECK(threshold_state(temp, 249) == GaugeState::Normal, "thresh temp 249");
+        CHECK(threshold_state(temp, 250) == GaugeState::Warn, "thresh temp 250");
+        CHECK(threshold_state(temp, 270) == GaugeState::Error, "thresh temp 270");
+        const Thresholds press{ true, false, 12, 7 };
+        CHECK(threshold_state(press, 74) == GaugeState::Normal, "thresh press 74");
+        CHECK(threshold_state(press, 12) == GaugeState::Warn, "thresh press 12");
+        CHECK(threshold_state(press, 7) == GaugeState::Error, "thresh press 7");
+        CHECK(threshold_state(Thresholds{}, 9999) == GaugeState::Normal, "thresh disabled");
+
+        // Moving average: window fills gradually, then slides.
+        MovingAverage ma(3);
+        CHECK(ma.push(10) == 10, "ma push 10 -> %d", 10);
+        CHECK(ma.push(20) == 15, "ma mean(10,20)");
+        CHECK(ma.push(30) == 20, "ma mean(10,20,30)");
+        CHECK(ma.push(40) == 30, "ma mean(20,30,40)");
+        MovingAverage pass(1);
+        CHECK(pass.push(7) == 7 && pass.push(-3) == -3, "ma window 1 passthrough");
+
+        // Bubble geometry: center at 0, ends at the limits, clamped.
+        CHECK(bubble_center_x(0, 100, 10, -720, 720, 0) == 50, "bubble center");
+        CHECK(bubble_center_x(0, 100, 10, -720, 720, -720) == 5, "bubble min");
+        CHECK(bubble_center_x(0, 100, 10, -720, 720, 720) == 95, "bubble max");
+        CHECK(bubble_center_x(0, 100, 10, -720, 720, 9999) == 95, "bubble clamp");
+
+        // Bubble gauge renders, and the bubble follows the value:
+        // white pixels in the vial row band, left half vs right half.
+        auto vialWhite = [&](int steer) {
+            dash_data_t sd{};
+            sd.steering = steer;
+            sprite.fillScreen(0);
+            BubbleLevelGauge bg("STEER", nullptr, Metric::Steering, Glyph::SteeringWheel,
+                                -720, 720, &fonts::DejaVuBold48, 2.0f, 1);
+            bg.draw(&sprite, {0, 0, 200, 85}, sd);
+            int left = 0, right = 0;
+            for (int yy = 60; yy < 85; yy++)
+                for (int xx = 0; xx < 200; xx++)
+                    if (fb[yy * LCD_H_RES + xx] == Color::COLOR_WHITE) {
+                        if (xx < 100) left++; else right++;
+                    }
+            return std::pair<int, int>(left, right);
+        };
+        auto atMin = vialWhite(-720), atMax = vialWhite(720);
+        CHECK(atMin.first > atMin.second, "bubble at -720: left %d right %d", atMin.first, atMin.second);
+        CHECK(atMax.second > atMax.first, "bubble at +720: left %d right %d", atMax.first, atMax.second);
     }
 
     // --- CAN frame decode: golden frames (dash_data.cpp) ---

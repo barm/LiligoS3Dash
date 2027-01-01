@@ -1,0 +1,251 @@
+#include <stdio.h>
+#include <string.h>
+#include <atomic>
+#include <inttypes.h>
+#include "ble_client.h"
+#include "esp_app_desc.h"
+#include "esp_attr.h"
+#include "esp_err.h"
+#include "esp_log.h"
+#include "nvs_flash.h"
+#include "sdkconfig.h"
+#include "driver/gpio.h"
+#include "driver/twai.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_chip_info.h"
+#include "esp_flash.h"
+#include "esp_heap_caps.h"
+#include "esp_system.h"
+
+#include "color.h"
+#include "dash_data.h"
+#include "drive_sim.h"
+#include "input.h"
+#include "display.h"
+#include "sprite.h"
+#include "views/connecting_view.h"
+#include "views/dash_view.h"
+
+Display display;
+Sprite sprite;
+
+#define CPU_CORE_0 0
+#define CPU_CORE_1 1
+
+// dash_data_share and is_connected live in dash_data.cpp (declared in
+// dash_data.h), next to decode_can_frame which produces them. The
+// display-mode state (atomic_display_mode, invert_color) and the
+// button/tick handling live in input.cpp (declared in input.h).
+
+void vTask_LCD(void *pvParameters);
+void vTask_DataMock(void *pvParameter);
+void vTask_DataTwai(void *pvParameter);
+void notify_cb(uint8_t *data, size_t len);
+void ble_disconnected_cb();
+
+// Data source is a Kconfig choice (see Kconfig.projbuild):
+// BLE from the CANMIM board (default), wired TWAI via the breakout
+// board, or the built-in driving-simulation mock.
+enum class DataSource { BLE, MOCK, TWAI };
+#if CONFIG_S3DASH_DATA_SOURCE_MOCK
+DataSource dataSource(DataSource::MOCK);
+#elif CONFIG_S3DASH_DATA_SOURCE_TWAI
+DataSource dataSource(DataSource::TWAI);
+#else
+DataSource dataSource(DataSource::BLE);
+#endif
+
+void print_mcu_info()
+{
+    /* Print chip information */
+    esp_chip_info_t chip_info;
+    esp_chip_info(&chip_info);
+    printf("This is %s chip with %d CPU core(s), WiFi%s%s, ",
+           CONFIG_IDF_TARGET,
+           chip_info.cores,
+           (chip_info.features & CHIP_FEATURE_BT) ? "/BT" : "",
+           (chip_info.features & CHIP_FEATURE_BLE) ? "/BLE" : "");
+
+    printf("silicon revision %" PRIi16 ", ", chip_info.revision);
+
+    uint32_t size_flash_chip;
+    esp_flash_get_size(NULL, &size_flash_chip);
+    printf("%ldMB %s flash\n", size_flash_chip / (1024 * 1024),
+           (chip_info.features & CHIP_FEATURE_EMB_FLASH) ? "embedded" : "external");
+
+    printf("Minimum free heap size: %ld bytes\n", esp_get_minimum_free_heap_size());
+}
+
+extern "C" void app_main(void)
+{
+    print_mcu_info();
+    // Version comes from git describe via PROJECT_VER (top-level
+    // CMakeLists), so a unit in the paddock can be matched to a build.
+    ESP_LOGI("S3Dash", "Firmware version: %s", esp_app_get_description()->version);
+    esp_err_t err = gpio_install_isr_service(0);
+    if (err)
+    {
+        ESP_LOGE("MAIN", "Failed enable gpio isr service");
+    }
+    // NOTE: the T-Display-S3 build drove GPIO15 high as a display power
+    // enable. On the T-Display-S3 Long GPIO15 is the touch/PMU I2C SDA
+    // line -- do not touch it. Panel power on the Long comes from its
+    // SY6970 PMU; see the TODO in Display::init() (display.cpp).
+
+    esp_err_t ret = nvs_flash_init();
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND)
+    {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        ret = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(ret);
+
+    restore_display_mode();
+
+    configure_button_inputs();
+
+    ESP_ERROR_CHECK(display.init());
+    display.setBrightness(kDefaultBrightness);
+
+    // Framebuffer lives in PSRAM (640x180x2 = 225 KB, too big to be
+    // casual about internal SRAM).
+    uint16_t *framebuffer = (uint16_t *)heap_caps_malloc(
+        LCD_H_RES * LCD_V_RES * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!framebuffer)
+    {
+        ESP_LOGE("MAIN", "Failed to allocate framebuffer in PSRAM");
+        return;
+    }
+    memset(framebuffer, 0, LCD_H_RES * LCD_V_RES * sizeof(uint16_t));
+    sprite.setBuffer(framebuffer, LCD_H_RES, LCD_V_RES);
+    ESP_LOGI("S3Dash", "Display init complete");
+
+    switch (dataSource)
+    {
+    case DataSource::BLE:
+        ble_init();
+        set_ble_notify_callback(notify_cb);
+        set_ble_disconnect_callback(ble_disconnected_cb);
+        break;
+    case DataSource::TWAI: {
+        twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
+            (gpio_num_t)PIN_TWAI_TX, (gpio_num_t)PIN_TWAI_RX, TWAI_MODE_NORMAL);
+        twai_timing_config_t t_config = *twai_timing_for_kbps(CONFIG_S3DASH_TWAI_BITRATE_KBPS);
+        twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
+        ESP_ERROR_CHECK(twai_driver_install(&g_config, &t_config, &f_config));
+        ESP_ERROR_CHECK(twai_start());
+        ESP_LOGI("S3Dash", "TWAI started: TX=%d RX=%d @ %d kbit/s",
+                 PIN_TWAI_TX, PIN_TWAI_RX, CONFIG_S3DASH_TWAI_BITRATE_KBPS);
+        xTaskCreatePinnedToCore(vTask_DataTwai, "twaiTask", 1024*4, NULL, tskIDLE_PRIORITY, NULL, CPU_CORE_0);
+        break;
+    }
+    case DataSource::MOCK:
+        xTaskCreatePinnedToCore(vTask_DataMock, "dataTask", 1024*4, NULL, tskIDLE_PRIORITY, NULL, CPU_CORE_0);
+        break;
+    }
+    start_tick_timer();
+    xTaskCreatePinnedToCore(vTask_LCD, "lcdTask", 1024 * 16, NULL, 1, NULL, CPU_CORE_1);
+}
+
+// Data-freshness watchdog timeout: no decoded frame for this long and
+// the dash drops back to the Connecting screen (Kconfig-tunable).
+static constexpr uint32_t kDataStaleTimeoutMs = CONFIG_S3DASH_DATA_STALE_TIMEOUT_MS;
+
+dash_data_t dash_data;
+void vTask_LCD(void *pvParameters)
+{
+
+    while (true)
+    {
+        vTaskDelay(10/portTICK_PERIOD_MS);
+        // Freshness watchdog: covers the silent-stop cases the BLE
+        // disconnect callback cannot (TWAI bus-off, dead transceiver,
+        // a producer task wedged). decode_can_frame stamps every
+        // frame; if the stamp ages out, stop rendering stale data.
+        if (is_connected && !DashData::data_fresh(kDataStaleTimeoutMs))
+            is_connected = false;
+        DashData::dash_data_copy(dash_data_share, dash_data);
+        DashData::clamp(&dash_data);
+        const uint32_t rawMode = atomic_display_mode;
+        const OilPressureMode oilp = oil_pressure_mode_of(rawMode);
+        if (!is_connected)
+        {
+            ConnectingView(&sprite).render();
+        }
+        else
+        {
+            // The dash view is the only run view (display_mode_of()
+            // can only yield DASH_MOUNT; the mode half of the packed
+            // word remains for NVS format compatibility).
+            DashView view(&sprite);
+            view.setOilP(oilp);
+            view.setInvertColor(invert_color);
+            view.render(&dash_data);
+        }
+        persist_display_mode_if_changed();
+        // Full-frame flush; blocks until the panel IO queue has taken it.
+        sprite.flush(&display);
+    }
+}
+
+// Driving-simulation mock: feeds dash_data_share from the DriveSim
+// state machine (drive_sim.h) -- a cold start, warm-up, acceleration
+// runs, corners and cruise, looping. Nothing here is static.
+void vTask_DataMock(void *pvParameter)
+{
+    vTaskDelay(300);
+    DriveSim sim(100);
+    drive_sim_output_t out;
+    is_connected = true;
+    while (1)
+    {
+        sim.tick(100, &out);
+        DashData::note_frame_received(); // the sim never goes stale
+        dash_data_share.rpm = out.rpm;
+        dash_data_share.oil_pressure0 = out.oil_pressure0;
+        dash_data_share.oil_pressure1 = out.oil_pressure1;
+        dash_data_share.oil_temp = out.oil_temp;
+        dash_data_share.engine_coolant_temp = out.engine_coolant_temp;
+        dash_data_share.throttle_per = out.throttle_per;
+        dash_data_share.brake_per = out.brake_per;
+        dash_data_share.steering = out.steering;
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+}
+
+// Wired CAN via the breakout board: TWAI receive loop. Every standard
+// data frame goes through the same decode as the BLE path.
+void vTask_DataTwai(void *pvParameter)
+{
+    twai_message_t msg;
+    while (1)
+    {
+        if (twai_receive(&msg, portMAX_DELAY) != ESP_OK)
+            continue;
+        if (msg.extd || msg.rtr)
+            continue;
+        if (msg.data_length_code < 6)
+            continue; // decoders read up to payload byte 5
+        decode_can_frame(msg.identifier, msg.data);
+    }
+}
+
+void IRAM_ATTR notify_cb(uint8_t *data, size_t len)
+{
+    if (len < 12)
+        return;
+    uint32_t can_id;
+    memcpy(&can_id, data, sizeof(can_id));
+    const uint8_t *payload = data + 4;
+
+    decode_can_frame(can_id, payload);
+}
+
+// BLE link dropped: stop rendering live data and fall back to the
+// Connecting screen until frames arrive again (decode_can_frame sets
+// is_connected back to true on the first frame of the new link).
+void ble_disconnected_cb()
+{
+    is_connected = false;
+}

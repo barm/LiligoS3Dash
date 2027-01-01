@@ -3,3 +3,5 @@ build
 sdkconfig
 sdkconfig.ci
 sdkconfig.old
+# Downloaded font asset; tools/gen_fonts.py fetches it when missing.
+tools/fonts/*.ttf

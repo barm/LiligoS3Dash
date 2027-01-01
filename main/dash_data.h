@@ -5,6 +5,11 @@
 #include <atomic>
 #include <cstdint>
 
+// Which of the two oil-pressure senders the dash shows (toggled by the
+// GPIO0 button; persisted in NVS packed by input.h). Lives with the
+// data so gauges and views can both use it.
+enum class OilPressureMode { OILP_0, OILP_1 };
+
 typedef struct {
     int rpm;
     int oil_pressure0;
