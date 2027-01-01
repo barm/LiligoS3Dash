@@ -103,7 +103,7 @@ namespace DashData {
     // the mock task call it); data_fresh() reports whether the last
     // stamp is within timeout_ms. This is what lets the dash fall back
     // to the Connecting screen when a source silently stops (e.g. a
-    // TWAI bus-off has no disconnect event to clear is_connected).
+    // silent TWAI bus has no disconnect event to clear is_connected).
     void note_frame_received();
     bool data_fresh(uint32_t timeout_ms);
 

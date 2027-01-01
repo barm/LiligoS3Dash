@@ -898,3 +898,8 @@ constants nothing used, and the unconfigured mode-button pin described
 above. Rendered frames are identical before and after on both layouts.
 `ble_client.cpp` was left alone on purpose: it is known to work with a
 real CANMIM board.
+
+Wired CAN is listen only (2027-01-01): the TWAI source sends no frames,
+acknowledgments or error flags. On a bench where the dash is the only
+other node, the sender must use a no-acknowledge mode
+(`TWAI_MODE_NO_ACK` plus the self-test flag on an ESP32).

@@ -54,6 +54,9 @@ enum class DataSource { BLE, MOCK, TWAI };
 static constexpr DataSource kDataSource = DataSource::MOCK;
 #elif CONFIG_S3DASH_DATA_SOURCE_TWAI
 static constexpr DataSource kDataSource = DataSource::TWAI;
+#if !CONFIG_TWAI_ERRATA_FIX_LISTEN_ONLY_DOM
+#error "Without this workaround, listen-only mode can disturb the car's CAN bus"
+#endif
 #else
 static constexpr DataSource kDataSource = DataSource::BLE;
 #endif
@@ -129,13 +132,18 @@ extern "C" void app_main(void)
         set_ble_disconnect_callback(ble_disconnected_cb);
         break;
     case DataSource::TWAI: {
+        // Listen only: the dash must never affect the car's bus, so it
+        // sends no frames, acknowledgments or error flags. (The ESP32-S3
+        // can still send error flags in this mode; ESP-IDF works around
+        // that with CONFIG_TWAI_ERRATA_FIX_LISTEN_ONLY_DOM, checked below.)
         twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
-            (gpio_num_t)PIN_TWAI_TX, (gpio_num_t)PIN_TWAI_RX, TWAI_MODE_NORMAL);
+            (gpio_num_t)PIN_TWAI_TX, (gpio_num_t)PIN_TWAI_RX, TWAI_MODE_LISTEN_ONLY);
+        g_config.tx_queue_len = 0;
         twai_timing_config_t t_config = *twai_timing_for_kbps(CONFIG_S3DASH_TWAI_BITRATE_KBPS);
         twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
         ESP_ERROR_CHECK(twai_driver_install(&g_config, &t_config, &f_config));
         ESP_ERROR_CHECK(twai_start());
-        ESP_LOGI("S3Dash", "TWAI started: TX=%d RX=%d @ %d kbit/s",
+        ESP_LOGI("S3Dash", "TWAI started, listen only: TX=%d RX=%d @ %d kbit/s",
                  PIN_TWAI_TX, PIN_TWAI_RX, CONFIG_S3DASH_TWAI_BITRATE_KBPS);
         xTaskCreatePinnedToCore(vTask_DataTwai, "twaiTask", 1024*4, NULL, tskIDLE_PRIORITY, NULL, kDataCore);
         break;
@@ -198,7 +206,7 @@ static void vTask_LCD(void *pvParameters)
         }
         timer.drawing();
         // Freshness watchdog: covers the silent-stop cases the BLE
-        // disconnect callback cannot (TWAI bus-off, dead transceiver,
+        // disconnect callback cannot (silent TWAI bus, dead transceiver,
         // a producer task wedged). decode_can_frame stamps every
         // frame; if the stamp ages out, stop rendering stale data.
         if (is_connected && !DashData::data_fresh(kDataStaleTimeoutMs))

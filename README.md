@@ -35,7 +35,7 @@ the `sdkconfig.defaults.*` fragments used by CI):
 | Source | What it is |
 | --- | --- |
 | **BLE** (default) | BLE GATT client of the CANMIM board: service `0x1FF8`, main characteristic `0x0001` (notifications), filter characteristic `0x0002`. The client programs the CANMIM filter for CAN IDs `0x40`, `0x138`, `0x139`, `0x345`, `0x662` and decodes the frames in `main/dash_data.cpp`. |
-| **TWAI** | Wired CAN through the breakout board's transceiver into the ESP32-S3 TWAI controller on GPIO43/44. Bitrate is a Kconfig option (500 kbit/s default). Same decoder as BLE. |
+| **TWAI** | Wired CAN through the breakout board's transceiver into the ESP32-S3 TWAI controller on GPIO43/44. Listen only: it never sends or acknowledges anything, so a bench sender has to run without waiting for acknowledgments. Bitrate is a Kconfig option (500 kbit/s default). Same decoder as BLE. |
 | **MOCK** | A built-in driving simulation (cold start, warm-up, gear runs to the shift band, corners, cruise) so every value on screen moves with no CAN hardware attached. Bench testing only. |
 
 If frames stop arriving for more than the staleness timeout
