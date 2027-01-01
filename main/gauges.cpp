@@ -22,7 +22,7 @@ void glyph_ink_span(Glyph g, int size, int *left, int *width)
     case Glyph::OilCan: dLeft = 0; dWidth = 48; break;
     case Glyph::OilTemp: dLeft = 7; dWidth = 33; break;
     case Glyph::Coolant: dLeft = 2; dWidth = 37; break;
-    case Glyph::Pedals: dLeft = 1; dWidth = 38; break;
+    case Glyph::Pedals: dLeft = 3; dWidth = 32; break;
     case Glyph::SteeringWheel:
         *left = 2;
         *width = size + 1; // rim diameter incl. stroke
@@ -136,7 +136,7 @@ void draw_glyph(Sprite *sprite, Glyph g, int x, int y, int size, uint16_t color)
     case Glyph::OilCan: inkTop = 8; inkH = 23; break;
     case Glyph::OilTemp: inkTop = 1; inkH = 40; break;
     case Glyph::Coolant: inkTop = 1; inkH = 37; break;
-    case Glyph::Pedals: inkTop = 1; inkH = 40; break;
+    case Glyph::Pedals: inkTop = 5; inkH = 32; break;
     default: break;
     }
     const float oy = y + kLabelInkCenter - (inkTop + inkH / 2.0f) * s;
@@ -185,8 +185,9 @@ void draw_glyph(Sprite *sprite, Glyph g, int x, int y, int size, uint16_t color)
         }
         break;
     }
-    case Glyph::Pedals:
-        iconPart(sprite, kFaGauge, px(1), py(1), 40 * s, 1.0f, color);
+    case Glyph::Pedals: // drawn smaller: the gauge-high dial is a
+                        // near-full disc and crowds the label row
+        iconPart(sprite, kFaGauge, px(3), py(4), 34 * s, 1.0f, color);
         break;
     case Glyph::None:
         break;
