@@ -124,55 +124,66 @@ def main():
             f"    {cell_h}, {FIRST}, {LAST},\n"
             f"    {pfx}_bitmaps, {pfx}_offsets, {pfx}_widths, {pfx}_widths,\n"
             f"}};")
-    # Gauge icons from Font Awesome Free Solid (vendored at
-    # tools/fonts/fa-solid-900.ttf; icons CC BY 4.0, font OFL 1.1 --
-    # see tools/fonts/LICENSE-FontAwesome.txt). Glyph order matches
-    # the Glyph enum in gauges.h minus None: OilCan, OilTemp,
-    # Coolant, SteeringWheel, Pedals. Ink metrics (top/height of the
-    # drawn pixels inside the cell) are emitted too, so draw_glyph can
-    # center each icon's ink on the label text's ink.
+    # Dash glyphs (GlyphIcons), pre-rendered at 2x display
+    # resolution. No published vector set matches the classic
+    # single-color ISO 2575 tell-tales (ISO sells them; Commons has
+    # none; icon sites have two-tone clip-art), so the oil and
+    # temperature glyphs are drawn here as vectors modeled on the
+    # standard pictograms, in a 56x42 design space at 4x
+    # supersampling, then downscaled with LANCZOS so the stored
+    # coverage is properly filtered. Glyph order matches the Glyph
+    # enum in gauges.h minus None: OilCan, OilTemp, Coolant,
+    # SteeringWheel (empty -- drawn procedurally in gauges.cpp),
+    # Pedals (the Font Awesome gauge-high part; no classic
+    # equivalent). Ink metrics are measured from the stored bitmap
+    # so draw_glyph can center each glyph's ink on the label text.
     fa_path = ensure_font(fonts_dir, "fa-solid-900.ttf")
-    fa_codes = [0xF613, 0xF2C9, 0xF773, 0xF1CD, 0xF625, 0xF043]  # oil-can, temperature-half, water, life-ring, gauge-high, droplet
-    cell_h, widths, offsets, blob = rasterize(fa_path, 40, fa_codes)
-    fa_font = ImageFont.truetype(fa_path, 40)
-    ink_top, ink_height = [], []
-    for code in fa_codes:
-        adv = int(round(fa_font.getlength(chr(code))))
-        img = Image.new("1", (adv, cell_h), 0)
-        ImageDraw.Draw(img).text((0, 0), chr(code), font=fa_font, fill=1, anchor="la")
-        bb = img.getbbox()
-        ink_top.append(bb[1])
-        ink_height.append(bb[3] - bb[1])
-    lines.append(emit_array("faicons_bitmaps", blob, suffix="uint8_t"))
-    lines.append(emit_array("faicons_offsets", offsets, fmt="{}", suffix="uint32_t"))
-    lines.append(emit_array("faicons_widths", widths, suffix="uint8_t"))
-    lines.append("")
-    # Ink metrics are declared in sprite.h (fonts::FAIconsInkTop /
-    # FAIconsInkHeight) and defined inside the namespace block below.
-    structs.append(emit_array("FAIconsInkTop", ink_top, suffix="uint8_t", linkage=""))
-    structs.append(emit_array("FAIconsInkHeight", ink_height, suffix="uint8_t", linkage=""))
-    structs.append(
-        f"const gfx_font_t FAIcons = {{\n"
-        f"    {cell_h}, 0, {len(fa_codes) - 1},\n"
-        f"    faicons_bitmaps, faicons_offsets, faicons_widths, faicons_widths,\n"
-        f"}};")
-
-    # Composite dash glyphs (GlyphIcons), pre-rendered at 2x display
-    # resolution: each ISO-style composite is assembled from FA parts
-    # at 4x supersampling, then downscaled with LANCZOS so the stored
-    # coverage is properly filtered (drawing the 42px FA cell straight
-    # down to 19px point-samples it and throws the AA away). Part
-    # layout mirrors the design space draw_glyph used before:
-    # (fa code, dx, dy, cell height) in 42-unit design units.
-    OIL_CAN, TEMP, GAUGE, DROP = 0xF613, 0xF2C9, 0xF625, 0xF043
-    composites = [
-        [(OIL_CAN, 0, 3, 36), (DROP, 41, 17, 10)],   # OilCan
-        [(TEMP, 6, 0, 42), (DROP, 31, 25, 12)],      # OilTemp
-        [(TEMP, 14, 0, 38)],                          # Coolant (+ waves)
-        [],                                           # SteeringWheel (procedural)
-        [(GAUGE, 3, 4, 34)],                          # Pedals
-    ]
+    GAUGE = 0xF625  # gauge-high, the Pedals part
     SS, OUT = 4, 2  # supersample factor, stored scale vs design units
+    import math
+
+    def thermometer(d, cx=24, top=3, bulb_cy=29, bulb_r=6):
+        S = lambda v: v * SS
+        d.rounded_rectangle([S(cx - 3), S(top), S(cx + 3), S(bulb_cy)], radius=S(3), fill=255)
+        d.ellipse([S(cx - bulb_r), S(bulb_cy - bulb_r), S(cx + bulb_r), S(bulb_cy + bulb_r)], fill=255)
+        d.rounded_rectangle([S(cx - 1.4), S(top + 2.5), S(cx + 1.4), S(bulb_cy)], radius=S(1.4), fill=0)
+        d.ellipse([S(cx - bulb_r + 2.6), S(bulb_cy - bulb_r + 2.6),
+                   S(cx + bulb_r - 2.6), S(bulb_cy + bulb_r - 2.6)], fill=0)
+        d.ellipse([S(cx - 2.2), S(bulb_cy - 2.2), S(cx + 2.2), S(bulb_cy + 2.2)], fill=255)
+        d.rounded_rectangle([S(cx - 1.4), S(bulb_cy - 8), S(cx + 1.4), S(bulb_cy)], radius=S(1.4), fill=255)
+
+    def drop(d, cx, top, h=9, w=5.5):
+        S = lambda v: v * SS
+        pts = [(S(cx + (w / 2) * math.sin(math.radians(a))),
+                S(top + h) - S(h * 0.5) * (1 - math.cos(math.radians(a))))
+               for a in range(-80, 81, 8)]
+        d.polygon([(S(cx), S(top))] + pts, fill=255)
+        d.ellipse([S(cx - w / 2), S(top + h - w), S(cx + w / 2), S(top + h)], fill=255)
+
+    def sine_wave(d, y_base, x0, x1, amp=2.2, lam=14, width=2):
+        S = lambda v: v * SS
+        pts = [(S(x0 + t), S(y_base) - S(amp) * math.sin(2 * math.pi * t / lam))
+               for t in [i * 0.5 for i in range(int((x1 - x0) * 2) + 1)]]
+        d.line(pts, fill=255, width=S(width))
+
+    def draw_oil_can(d):
+        S = lambda v: v * SS
+        body = [(13, 13), (28, 13), (47, 5), (48.5, 8), (38, 17),
+                (37, 24), (35, 35), (7, 35), (5, 24), (8, 16)]
+        d.polygon([(S(x), S(y)) for x, y in body], fill=255)
+        d.rounded_rectangle([S(10), S(9), S(17), S(13.5)], radius=S(1.5), fill=255)
+        drop(d, 49, 13, h=8, w=5)
+
+    def draw_oil_temp(d):
+        thermometer(d, cx=20)
+        drop(d, 36, 20, h=11, w=7)
+
+    def draw_coolant(d):
+        thermometer(d)
+        sine_wave(d, 35.5, 3, 45)
+        sine_wave(d, 40.5, 3, 45)
+
+    glyph_draws = [draw_oil_can, draw_oil_temp, draw_coolant, None, "pedals"]
     fa_font_cache = {}
 
     def fa_part(code, cell_h_design):
@@ -188,17 +199,13 @@ def main():
 
     g_widths, g_offsets, g_blob = [], [], bytearray()
     g_ink = []  # (left, top, width, height) at stored resolution
-    for gi, parts in enumerate(composites):
+    for draw_fn in glyph_draws:
         canvas = Image.new("L", (56 * SS, 42 * SS), 0)
-        if gi == 2:  # Coolant waves under the thermometer
-            d = ImageDraw.Draw(canvas)
-            for row in range(2):
-                wy = 31 + row * 6
-                pts = [(i * 6 * SS, (wy - (4 if i % 2 else 0)) * SS) for i in range(8)]
-                d.line(pts, fill=255, width=2 * SS)
-        for code, dx, dy, h in parts:
-            img = fa_part(code, h)
-            canvas.paste(img, (dx * SS, dy * SS), img)
+        if draw_fn == "pedals":
+            img = fa_part(GAUGE, 34)
+            canvas.paste(img, (3 * SS, 4 * SS), img)
+        elif draw_fn is not None:
+            draw_fn(ImageDraw.Draw(canvas))
         small = canvas.resize((56 * OUT, 42 * OUT), Image.LANCZOS)
         bb = small.getbbox() or (0, 0, 0, 0)
         g_ink.append((bb[0], bb[1], bb[2] - bb[0], bb[3] - bb[1]))
@@ -220,7 +227,7 @@ def main():
     structs.append(emit_array("GlyphInkHeight", [v[3] for v in g_ink], suffix="uint8_t", linkage=""))
     structs.append(
         "const gfx_font_t GlyphIcons = {\n"
-        f"    {42 * OUT}, 0, {len(composites) - 1},\n"
+        f"    {42 * OUT}, 0, {len(glyph_draws) - 1},\n"
         "    glyphicons_bitmaps, glyphicons_offsets, glyphicons_widths, glyphicons_widths,\n"
         "};")
 

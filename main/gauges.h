@@ -25,9 +25,9 @@ enum class Metric {
 
 int metric_value(Metric metric, const dash_data_t &data, OilPressureMode oilMode);
 
-// Icon drawn next to a gauge's label, from the Font Awesome Free
-// Solid set (generated into fonts_roboto.h as fonts::FAIcons, index
-// = Glyph - 1; see tools/gen_fonts.py).
+// Icon drawn next to a gauge's label (pre-rendered into
+// fonts_roboto.h as fonts::GlyphIcons, index = Glyph - 1; drawn as
+// vectors in tools/gen_fonts.py, modeled on the ISO 2575 tell-tales).
 enum class Glyph {
     None,
     OilCan,        // oil pressure

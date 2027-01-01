@@ -775,3 +775,18 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   to the 19px draw size (and fractional-size values get smoother
   too). draw_glyph no longer assembles parts at draw time; the
   steering wheel stays procedural (AA circle + Wu spokes).
+
+## Classic tell-tale glyphs (Dec 31, 2026)
+
+- Brian: the FA-based composites did not look like the classic
+  dash glyphs, and the coolant thermometer sat off-center. A search
+  for published vectors came up empty for our purposes: ISO sells
+  the 2575 symbol files, Wikimedia Commons has no usable tell-tale
+  set, and icon sites (SVG Repo etc.) have two-tone clip-art in the
+  wrong style. So the oil/temperature glyphs are now drawn as
+  vectors in the generator, modeled on the classic pictograms
+  (genie-lamp oil can with falling drop; thermometer centered over
+  two full-width sine waves for coolant; thermometer + drop for
+  oil temp), supersampled and filtered like before. The FA icon
+  table is gone from the firmware; the FA font remains only as the
+  generator's source for the Pedals gauge part.
