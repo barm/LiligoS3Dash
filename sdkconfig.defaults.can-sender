@@ -1,0 +1,3 @@
+# Bench only: play the driving simulation onto a CAN bus for another
+# dash to read (append after sdkconfig.defaults.mock). Never use in a car.
+CONFIG_S3DASH_BENCH_CAN_SENDER=y

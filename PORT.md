@@ -903,3 +903,14 @@ Wired CAN is listen only (2027-01-01): the TWAI source sends no frames,
 acknowledgments or error flags. On a bench where the dash is the only
 other node, the sender must use a no-acknowledge mode
 (`TWAI_MODE_NO_ACK` plus the self-test flag on an ESP32).
+
+What the original dash did (read from its firmware, 2027-01-01): the
+T-Display-S3 in the car ran wired CAN, listen only, at 500 kbit/s with
+TX=GPIO3 and RX=GPIO10, and drove the breakout's buzzer from GPIO11.
+That answers the open question under "Breakout board findings".
+
+Bench CAN sender: `sdkconfig.defaults.can-sender` on top of the mock
+build plays the simulation as CAN frames, 300 a second. Without
+transceivers, wire the sender's GPIO43 to the dash's GPIO44 and ground
+to ground, nothing else, with the breakout disconnected. It uses our own
+understanding of the frame layouts, so it cannot prove the car's.

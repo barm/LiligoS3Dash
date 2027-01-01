@@ -28,6 +28,8 @@ jobs:
             fragments: sdkconfig.defaults.amoled sdkconfig.defaults.ble
           - name: amoled-mock
             fragments: sdkconfig.defaults.amoled sdkconfig.defaults.mock
+          - name: amoled-can-sender
+            fragments: sdkconfig.defaults.amoled sdkconfig.defaults.mock sdkconfig.defaults.can-sender
           - name: amoled-twai
             fragments: sdkconfig.defaults.amoled sdkconfig.defaults.twai
     steps:

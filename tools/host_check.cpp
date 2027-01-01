@@ -13,6 +13,7 @@
 #include <cstring>
 #include <cmath>
 
+#include "can_encode.h"
 #include "sprite.h"
 #include "layout.h"
 #include "gauges.h"
@@ -390,6 +391,30 @@ int main()
         decode_can_frame(0x999, f_rpm);
         CHECK(dash_data_share.rpm == -777, "unknown ID should not decode, rpm = %d", (int)dash_data_share.rpm);
         CHECK(is_connected, "unknown ID still marks the link connected (pinned behavior)");
+    }
+
+    // --- bench sender: what it encodes, the dash decodes back ---
+    {
+        int bad = 0;
+        const auto check = [&](const dash_data_t &in) {
+            for (const CanFrame &f : encode_can_frames(in))
+                decode_can_frame(f.id, f.data);
+            dash_data_t got;
+            DashData::dash_data_copy(dash_data_share, got);
+            if (got.rpm != in.rpm || got.steering != in.steering ||
+                got.throttle_per != in.throttle_per ||
+                abs(got.brake_per - in.brake_per) > 1 || // one wire step is 1.28%
+                got.oil_pressure0 != in.oil_pressure0 || got.oil_pressure1 != in.oil_pressure1 ||
+                abs(got.oil_temp - in.oil_temp) > 1 ||
+                abs(got.engine_coolant_temp - in.engine_coolant_temp) > 1)
+                bad++;
+        };
+        for (int i = 0; i <= 900; i++) {
+            const int pct = i % 101;
+            check({i * 11, i % 201, (i * 7) % 201, i % 301, (i * 3) % 301, pct, 100 - pct, i});
+            check({i, 0, 200, 300 - i % 301, 32, 100 - pct, pct, -i});
+        }
+        CHECK(bad == 0, "bench sender round trip: %d of 1802 value sets differ", bad);
     }
 
     // --- freshness watchdog (DashData::frame_fresh / data_fresh) ---
