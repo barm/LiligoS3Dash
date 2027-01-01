@@ -222,7 +222,7 @@ esp_err_t Display::init()
     };
     ESP_RETURN_ON_ERROR(ledc_channel_config(&ledc_channel), TAG, "LEDC channel config failed");
 #endif
-    setBrightness(kDefaultBrightness);
+    setBrightness(kDayBrightness);
 
     ESP_LOGI(TAG, "Display ready: %s, %dx%d", BOARD_NAME, LCD_H_RES, LCD_V_RES);
     return ESP_OK;

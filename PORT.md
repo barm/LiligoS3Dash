@@ -926,8 +926,19 @@ documented for the 2022+ BRZ / GR86 (timurrrr/ft86, can_bus/gen2.md), but
 not its content; the bit (byte 7, 0x02) is from opendbc's `BodyInfo`
 (940) for other Subarus. To check it in the car: wired build, laptop on
 USB, switch the lights through every position and read the `LIGHTS` log
-lines. The simulation turns its headlights on and off every 10 s. Bench result:
+lines. The simulation turns its headlights on and off every 30 s. Bench result:
 both boards dimmed and brightened together. That test also showed the
 default TWAI receive queue (5) dropping the last frame of every six-frame
 burst; it is 64 now, and wired builds log received and missed counts
 every 10 s (tag `CAN`).
+
+Inputs (2027-01-01): the button is polled once per frame instead of by
+interrupt (`press.h` tells taps from holds), and the Long's touchscreen
+is read over I2C (`touch.cpp`, address 0x3B, LilyGO's read command). A
+tap switches day/night brightness; README.md has who does what. On the
+bench the Long logged no taps in 40 s untouched.
+
+The oil pressure shown is the mean of the last 200 ms, counted in frames
+(`kOilSmoothFrames`, per board). The low-pressure alarm uses the raw
+value. `CONFIG_S3DASH_SHOW_BRIGHTNESS` puts the screen brightness where
+the steering gauge is, for testing.

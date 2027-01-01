@@ -70,15 +70,26 @@ config S3DASH_DATA_STALE_TIMEOUT_MS
         up the disconnect callback; for TWAI it is the only signal
         that the bus went silent).
 
+config S3DASH_DAY_BRIGHTNESS_PCT
+    int "Day brightness, in percent of the screen's full brightness"
+    default 75 if S3DASH_BOARD_AMOLED_191
+    default 100
+    range 1 100
+
 config S3DASH_NIGHT_BRIGHTNESS_PCT
-    int "Brightness with the headlights on, in percent of the day level"
+    int "Night brightness, in percent of the screen's full brightness"
+    default 40 if S3DASH_BOARD_AMOLED_191
     default 15
     range 1 100
     help
-        The screen dims to this while the car reports its low beams on,
-        and returns to the day level when they go off or the lights
-        message stops arriving. 100 turns dimming off. Needs wired CAN:
-        over BLE the lights message is not forwarded.
+        Shown while the car reports its low beams on. The screen
+        returns to the day level when they go off or the lights message
+        stops arriving. Needs wired CAN: over BLE the lights message is
+        not forwarded. A tap switches between the two levels by hand.
+
+config S3DASH_SHOW_BRIGHTNESS
+    bool "Show the screen brightness in place of the steering gauge (for testing)"
+    default n
 
 config S3DASH_TWAI_BITRATE_KBPS
     int "TWAI (wired CAN) bitrate in kbit/s"

@@ -14,6 +14,7 @@
 #include <cmath>
 
 #include "can_encode.h"
+#include "press.h"
 #include "sprite.h"
 #include "layout.h"
 #include "gauges.h"
@@ -303,6 +304,27 @@ int main()
         CHECK(ma.push(20) == 15, "ma mean(10,20)");
         CHECK(ma.push(30) == 20, "ma mean(10,20,30)");
         CHECK(ma.push(40) == 30, "ma mean(20,30,40)");
+        ma.reset();
+        CHECK(ma.push(50) == 50 && ma.push(70) == 60, "ma reset forgets old samples");
+        {
+            NumericGauge oil("OILP", "PSI", Metric::OilPressure, Glyph::None, &fonts::RobotoBold148, 1.0f,
+                             {}, kOilSmoothFrames);
+            dash_data_t o{};
+            o.oil_pressure0 = 40;
+            o.oil_pressure1 = 80;
+            for (int i = 0; i < kOilSmoothFrames; i++)
+                oil.update(o);
+            CHECK(oil.shown() == 40, "oil pressure: steady value shown as is");
+            o.oil_pressure0 = 64;
+            oil.update(o);
+            CHECK(oil.shown() > 40 && oil.shown() < 46, "oil pressure: a jump is smoothed, %d", oil.shown());
+            for (int i = 1; i < kOilSmoothFrames; i++)
+                oil.update(o);
+            CHECK(oil.shown() == 64, "oil pressure: settled after the window, %d", oil.shown());
+            oil.setOilMode(OilPressureMode::OILP_1);
+            oil.update(o);
+            CHECK(oil.shown() == 80, "oil pressure: switching sensor does not blend, %d", oil.shown());
+        }
         MovingAverage pass(1);
         CHECK(pass.push(7) == 7 && pass.push(-3) == -3, "ma window 1 passthrough");
 
@@ -467,8 +489,44 @@ int main()
         CHECK(mid > 30 && mid < 200, "dimmer: fades, mid = %d", mid);
         CHECK(run(true, 1000) == 30, "dimmer: reaches the night level");
         CHECK(run(false, 1400) == 200, "dimmer: returns to the day level");
+        d.toggle();
+        CHECK(run(false, 1000) == 30, "dimmer: by hand to night");
+        d.toggle();
+        CHECK(run(false, 1000) == 200, "dimmer: by hand back to day");
+        d.toggle();
+        CHECK(run(true, 1500) == 30, "dimmer: headlights on keeps night");
+        d.toggle();
+        CHECK(run(true, 1500) == 200, "dimmer: by hand to day with headlights on");
+        CHECK(run(false, 1500) == 200 && run(true, 1500) == 30,
+              "dimmer: headlights take over again after a change");
         Dimmer first(200, 30);
-        CHECK(first.update(true, 100000) == 200 && !first.dimmed(), "dimmer: first call does not skip the hold");
+        CHECK(first.update(true, 100000) == 200 && !first.night(), "dimmer: first call does not skip the hold");
+    }
+
+    // --- taps and holds ---
+    {
+        PressDetector p;
+        uint32_t t = 5000;
+        int taps = 0, holds = 0;
+        const auto run = [&](bool pressed, int polls) {
+            for (int i = 0; i < polls; i++, t += 20) {
+                const auto e = p.update(pressed, t);
+                taps += e == PressDetector::Event::TAP;
+                holds += e == PressDetector::Event::HOLD;
+            }
+        };
+        run(false, 5);
+        run(true, 1);
+        run(false, 5);
+        CHECK(taps == 0 && holds == 0, "press: a single stray poll is ignored");
+        run(true, 5);
+        CHECK(taps == 0, "press: a tap waits for the release");
+        run(false, 5);
+        CHECK(taps == 1 && holds == 0, "press: tap");
+        run(true, 100);
+        CHECK(taps == 1 && holds == 1, "press: a hold reports once, while held");
+        run(false, 5);
+        CHECK(taps == 1 && holds == 1, "press: no tap after a hold");
     }
 
     free(raw);

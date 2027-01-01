@@ -36,6 +36,9 @@ public:
         return (int)(sum / count);
     }
 
+    // Forget the samples, e.g. when the value now comes from elsewhere.
+    void reset() { count = head = 0; sum = 0; }
+
 private:
     int buf[kMaxWindow] = {};
     int window;

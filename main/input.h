@@ -3,12 +3,11 @@
 
 // Button input, display-mode state and the 100 ms tick timer.
 //
-// One button cycles the oil-pressure sensor selection (the display
-// mode is fixed: the dash view is the only view, so the former
-// display-mode button is no longer configured -- see PORT.md). The
-// GPIO ISR only updates the packed atomic mode word and flags a
-// pending NVS write; the LCD task performs the write later via
-// persist_display_mode_if_changed() (the ISR never touches NVS).
+// The button and, on the Long, the touchscreen switch the oil-pressure
+// sensor and the day/night brightness (board.h says which does what).
+// The display mode is fixed: the dash view is the only view. The LCD
+// task polls the inputs once per frame and writes a changed sensor
+// selection to NVS with persist_display_mode_if_changed().
 // The tick timer drives the low-oil-pressure alarm flash
 // (invert_color, consumed by DashView via the LCD task).
 //
@@ -16,8 +15,7 @@
 // the low 16 bits, the OilPressureMode in the high 16 bits. That
 // packing is the on-flash format written by earlier firmware -- do not
 // change it. It exists only at the NVS/atomic boundary; everywhere
-// else works with the typed enums through the helpers below, which are
-// pure bit operations and therefore safe to call from the ISR.
+// else works with the typed enums through the helpers below.
 
 #include <atomic>
 #include <cstdint>
@@ -49,9 +47,14 @@ constexpr OilPressureMode next_oil_pressure_mode(OilPressureMode mode)
     return mode == OilPressureMode::OILP_1 ? OilPressureMode::OILP_0 : OilPressureMode::OILP_1;
 }
 
-// Configure the oil-pressure button GPIO (posedge interrupt + glitch
-// filter). Init path: failures abort via ESP_ERROR_CHECK.
+// Configure the button GPIO. Init path: failures abort via
+// ESP_ERROR_CHECK.
 void configure_button_inputs();
+
+// Poll the button and touchscreen; call once per frame from the LCD
+// task. Handles the oil-pressure sensor itself and returns true when
+// the brightness should switch.
+bool poll_inputs(uint32_t now_ms);
 
 // Load the persisted mode from NVS into atomic_display_mode,
 // persisting the default on first boot or on out-of-range data.

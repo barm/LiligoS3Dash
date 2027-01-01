@@ -40,10 +40,16 @@ the `sdkconfig.defaults.*` fragments used by CI):
 
 With wired CAN the screen dims while the headlights are on (low beam bit
 of `0x3AC`; not confirmed in the car yet, so the log prints that frame
-whenever it changes). `CONFIG_S3DASH_NIGHT_BRIGHTNESS_PCT` sets the night
-level, 15% of the day level by default. If the message stops, the screen
-goes back to full brightness. Over BLE it stays at full brightness, since
-the CANMIM filter does not forward `0x3AC`.
+whenever it changes). If the message stops, the screen goes back to the
+day level. Over BLE it stays there, since the CANMIM filter does not
+forward `0x3AC`. The levels are `CONFIG_S3DASH_DAY_BRIGHTNESS_PCT` and
+`CONFIG_S3DASH_NIGHT_BRIGHTNESS_PCT`: 100% and 15% on the Long, 75% and
+40% on the AMOLED.
+
+A tap also switches between day and night, until the headlights next
+change: anywhere on the Long's screen, or the BOOT button on the AMOLED.
+The oil-pressure sensor is switched with the BOOT button: a press on the
+Long, a hold of about a second on the AMOLED.
 
 If frames stop arriving for more than the staleness timeout
 (`CONFIG_S3DASH_DATA_STALE_TIMEOUT_MS`, 2 s default) the dash falls

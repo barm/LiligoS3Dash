@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <atomic>
 #include <cinttypes>
 #include <cstdio>
@@ -27,6 +26,7 @@
 #include "drive_sim.h"
 #include "input.h"
 #include "sprite.h"
+#include "touch.h"
 #include "dimmer.h"
 #include "views/connecting_view.h"
 #include "views/dash_view.h"
@@ -91,11 +91,6 @@ extern "C" void app_main(void)
     // Version comes from git describe via PROJECT_VER (top-level
     // CMakeLists), so a unit in the paddock can be matched to a build.
     ESP_LOGI("S3Dash", "Firmware version: %s", esp_app_get_description()->version);
-    esp_err_t err = gpio_install_isr_service(0);
-    if (err)
-    {
-        ESP_LOGE("MAIN", "Failed enable gpio isr service");
-    }
     // NOTE: the T-Display-S3 build drove GPIO15 high as a display power
     // enable. On the T-Display-S3 Long GPIO15 is the touch/PMU I2C SDA
     // line -- do not touch it.
@@ -113,6 +108,7 @@ extern "C" void app_main(void)
     configure_button_inputs();
 
     ESP_ERROR_CHECK(display.init());
+    touch_start();
 
     // Framebuffer lives in PSRAM (about 250 KB, too big to be
     // casual about internal SRAM).
@@ -201,9 +197,8 @@ static void vTask_LCD(void *pvParameters)
     ConnectingView connectingView(&sprite);
     // Kept across frames: the gauges' smoothing filters live in the view.
     static DashView view(&sprite);
-    Dimmer dimmer(kDefaultBrightness,
-                  std::max(1, kDefaultBrightness * CONFIG_S3DASH_NIGHT_BRIGHTNESS_PCT / 100));
-    uint8_t brightness = kDefaultBrightness;
+    Dimmer dimmer(kDayBrightness, kNightBrightness);
+    uint8_t brightness = kDayBrightness;
     TickType_t lastWake = xTaskGetTickCount();
     while (true)
     {
@@ -220,15 +215,20 @@ static void vTask_LCD(void *pvParameters)
         // frame; if the stamp ages out, stop rendering stale data.
         if (is_connected && !DashData::data_fresh(kDataStaleTimeoutMs))
             is_connected = false;
-        const bool wasDimmed = dimmer.dimmed();
-        const uint8_t wanted = dimmer.update(DashData::headlights_on(kDataStaleTimeoutMs),
-                                             pdTICKS_TO_MS(xTaskGetTickCount()));
-        if (dimmer.dimmed() != wasDimmed)
-            ESP_LOGI("DIMMER", "headlights %s", dimmer.dimmed() ? "on, dimming" : "off, full brightness");
+        const uint32_t nowMs = pdTICKS_TO_MS(xTaskGetTickCount());
+        const bool wasNight = dimmer.night();
+        const bool byHand = poll_inputs(nowMs);
+        if (byHand)
+            dimmer.toggle();
+        const uint8_t wanted = dimmer.update(DashData::headlights_on(kDataStaleTimeoutMs), nowMs);
+        if (dimmer.night() != wasNight)
+            ESP_LOGI("DIMMER", "%s brightness, by %s", dimmer.night() ? "night" : "day",
+                     byHand ? "hand" : "headlights");
         if (wanted != brightness)
             display.setBrightness(brightness = wanted);
         DashData::dash_data_copy(dash_data_share, dash_data);
         DashData::clamp(&dash_data);
+        dash_data.brightness = (brightness * 100 + 127) / 255;
         const uint32_t rawMode = atomic_display_mode;
         const OilPressureMode oilp = oil_pressure_mode_of(rawMode);
         if (!is_connected)
@@ -326,8 +326,8 @@ static void vTask_DataMock(void *pvParameter)
         dash_data_share.throttle_per = out.throttle_per;
         dash_data_share.brake_per = out.brake_per;
         dash_data_share.steering = out.steering;
-        // Simulated headlights: 10 s off, 10 s on.
-        const bool headlights = esp_timer_get_time() / 10000000 % 2;
+        // Simulated headlights: 30 s off, 30 s on.
+        const bool headlights = esp_timer_get_time() / 30000000 % 2;
         DashData::set_headlights(headlights);
 #if CONFIG_S3DASH_BENCH_CAN_SENDER
         dash_data_t data;

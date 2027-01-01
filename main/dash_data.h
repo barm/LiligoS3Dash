@@ -10,7 +10,7 @@
 // data so gauges and views can both use it.
 enum class OilPressureMode { OILP_0, OILP_1 };
 
-typedef struct {
+struct dash_data_t {
     int rpm;
     int oil_pressure0;
     int oil_pressure1;
@@ -19,7 +19,8 @@ typedef struct {
     int throttle_per;
     int brake_per;
     int steering;
-} dash_data_t;
+    int brightness = 0; // percent; filled in by the LCD task, not by CAN
+};
 
 // Shared dash data and its concurrency pattern (there is deliberately
 // no mutex anywhere in this project):

@@ -21,6 +21,7 @@
 #define BOARD_NAME   "T-Display-S3 AMOLED"
 #define PIN_LCD_BL   (-1) // no backlight: brightness is a panel command
 #define PIN_LCD_POWER 38  // panel supply enable, active high
+#define PIN_TOUCH_SDA (-1) // no touchscreen
 #define PIN_LCD_SCK  47
 #define PIN_LCD_RST  17
 #define PIN_LCD_CS   6
@@ -28,8 +29,8 @@
 #define PIN_LCD_D1   7
 #define PIN_LCD_D2   48
 #define PIN_LCD_D3   5
+static constexpr int kOilSmoothFrames = 12; // 200 ms at about 60 fps
 #define LCD_PIXEL_CLOCK_HZ (80 * 1000 * 1000) // what LilyGO's 75 MHz setting rounds to
-static constexpr uint8_t kDefaultBrightness = 175; // 0-255, LilyGO's default
 
 #else
 
@@ -37,6 +38,8 @@ static constexpr uint8_t kDefaultBrightness = 175; // 0-255, LilyGO's default
 #define BOARD_NAME   "T-Display-S3 Long"
 #define PIN_LCD_BL   1    // LED backlight, LEDC PWM
 #define PIN_LCD_POWER (-1)
+#define PIN_TOUCH_SDA 15   // shared with the PMU and the 10/15 connector
+#define PIN_TOUCH_SCL 10
 #define PIN_LCD_SCK  17
 #define PIN_LCD_RST  16
 #define PIN_LCD_CS   12
@@ -44,15 +47,24 @@ static constexpr uint8_t kDefaultBrightness = 175; // 0-255, LilyGO's default
 #define PIN_LCD_D1   18
 #define PIN_LCD_D2   21
 #define PIN_LCD_D3   14
+static constexpr int kOilSmoothFrames = 8; // 200 ms at about 42 fps
 #define LCD_PIXEL_CLOCK_HZ (32 * 1000 * 1000) // LilyGO saw corruption at 40 MHz
-static constexpr uint8_t kDefaultBrightness = 255; // 0-255
 
 #endif
 
+// ---- Brightness, 0-255 ----
+#ifdef CONFIG_S3DASH_DAY_BRIGHTNESS_PCT // host builds have no screen to dim
+static constexpr uint8_t kDayBrightness = 255 * CONFIG_S3DASH_DAY_BRIGHTNESS_PCT / 100;
+static constexpr uint8_t kNightBrightness = 255 * CONFIG_S3DASH_NIGHT_BRIGHTNESS_PCT / 100;
+static_assert(kNightBrightness <= kDayBrightness, "night must not be brighter than day");
+#endif
+
 // ---- Buttons ----
-// BOOT button on both boards. Toggles the oil-pressure sensor selection,
-// exactly as GPIO0 did on the original T-Display-S3 build.
-#define PIN_BUTTON_OILP 0
+// BOOT button on both boards. With a touchscreen, a press switches the
+// oil-pressure sensor, as GPIO0 did on the original T-Display-S3 build,
+// and a tap on the screen switches day/night brightness. Without one, a
+// tap of the button switches the brightness and a hold the sensor.
+#define PIN_BUTTON 0
 
 // ---- CAN breakout board (wired mode) ----
 // The breakout's CAN transceiver TX/RX pads land on the Long's TX/RX

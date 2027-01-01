@@ -6,21 +6,21 @@
 #include <string.h>
 
 #include "driver/gpio.h"
-#include "driver/gpio_filter.h"
-#include "esp_attr.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 
+#include "board.h"
 #include "dash_data.h"
-#include "display.h" // PIN_BUTTON_* come from board.h via display.h
+#include "press.h"
+#include "touch.h"
 
 std::atomic<uint32_t> atomic_display_mode = 0;
 std::atomic<bool> invert_color = false;
 
-static std::atomic<bool> nvs_mode_changed = false;
+static bool nvs_mode_changed = false;
 
 // ---------------------------------------------------------------------
 // NVS persistence (runtime path for persist_*, init for restore_*).
@@ -93,43 +93,33 @@ void persist_display_mode_if_changed()
 }
 
 // ---------------------------------------------------------------------
-// Button GPIO and the oil-pressure-cycling ISR.
-
-static void IRAM_ATTR gpio_interrupt_handler(void *args)
-{
-    const uint32_t pinNumber = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(args));
-    if (pinNumber != PIN_BUTTON_OILP)
-        return;
-    const uint32_t rawMode = atomic_display_mode;
-    DisplayMode mode = display_mode_of(rawMode);
-    OilPressureMode oilp = next_oil_pressure_mode(oil_pressure_mode_of(rawMode));
-    atomic_display_mode = pack_display_mode(mode, oilp);
-    nvs_mode_changed = true;
-}
-
-static void configureInputOnPin(gpio_num_t pin)
-{
-    gpio_config_t io_conf;
-    memset(&io_conf, 0, sizeof(gpio_config_t));
-    io_conf.intr_type = GPIO_INTR_POSEDGE;
-    io_conf.pin_bit_mask |= 1ULL << pin;
-    io_conf.mode = GPIO_MODE_INPUT;
-    io_conf.pull_down_en = GPIO_PULLDOWN_DISABLE;
-    io_conf.pull_up_en = GPIO_PULLUP_DISABLE;
-    ESP_ERROR_CHECK(gpio_config(&io_conf));
-    gpio_pin_glitch_filter_config_t glitch_filter = {
-        .clk_src = GLITCH_FILTER_CLK_SRC_DEFAULT,
-        .gpio_num = pin,
-    };
-    gpio_glitch_filter_handle_t glitch_handle;
-    ESP_ERROR_CHECK(gpio_new_pin_glitch_filter(&glitch_filter, &glitch_handle));
-    ESP_ERROR_CHECK(gpio_glitch_filter_enable(glitch_handle));
-    ESP_ERROR_CHECK(gpio_isr_handler_add(pin, gpio_interrupt_handler, (void *)(uintptr_t)pin));
-}
+// Button and touchscreen.
 
 void configure_button_inputs()
 {
-    configureInputOnPin((gpio_num_t)PIN_BUTTON_OILP);
+    gpio_config_t io_conf = {};
+    io_conf.pin_bit_mask = 1ULL << PIN_BUTTON; // pulled up on the board
+    io_conf.mode = GPIO_MODE_INPUT;
+    ESP_ERROR_CHECK(gpio_config(&io_conf));
+}
+
+static void switch_oil_pressure_sensor()
+{
+    const uint32_t rawMode = atomic_display_mode;
+    atomic_display_mode = pack_display_mode(display_mode_of(rawMode),
+                                            next_oil_pressure_mode(oil_pressure_mode_of(rawMode)));
+    nvs_mode_changed = true;
+}
+
+bool poll_inputs(uint32_t now_ms)
+{
+    static constexpr bool kHasTouch = PIN_TOUCH_SDA >= 0;
+    static PressDetector button;
+    const PressDetector::Event event = button.update(gpio_get_level((gpio_num_t)PIN_BUTTON) == 0, now_ms);
+    const bool tap = event == PressDetector::Event::TAP;
+    if (event == PressDetector::Event::HOLD || (kHasTouch && tap))
+        switch_oil_pressure_sensor();
+    return kHasTouch ? touch_take_tap() : tap;
 }
 
 // ---------------------------------------------------------------------

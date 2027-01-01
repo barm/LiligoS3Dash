@@ -21,6 +21,7 @@ enum class Metric {
     Steering,
     Throttle,
     Brake,
+    Brightness,
 };
 
 int metric_value(Metric metric, const dash_data_t &data, OilPressureMode oilMode);
@@ -95,14 +96,19 @@ public:
     // the low-pressure alarm highlight (yellow zone, red digits).
     void setOilMode(OilPressureMode mode)
     {
-        changed |= mode != oilMode;
+        if (mode == oilMode)
+            return;
+        changed = true;
         oilMode = mode;
+        filter.reset(); // do not blend the two sensors
     }
     void setHighlight(bool on)
     {
         changed |= on != highlight;
         highlight = on;
     }
+
+    int shown() const { return value; }
 
 private:
     const char *labelText() const;

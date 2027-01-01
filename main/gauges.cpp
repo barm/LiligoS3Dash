@@ -109,6 +109,7 @@ int metric_value(Metric metric, const dash_data_t &data, OilPressureMode oilMode
     case Metric::Steering: return data.steering;
     case Metric::Throttle: return data.throttle_per;
     case Metric::Brake: return data.brake_per;
+    case Metric::Brightness: return data.brightness;
     }
     return 0;
 }
