@@ -12,28 +12,24 @@ constexpr int kGlyphGap = 8;
 constexpr int kBarLabelGap = 12; // extra space between the pedal label and its bar
 
 // Ink span of a glyph drawn at slot x with the given size: {left
-// offset, width} in px. Composite ink boxes were measured from the
-// rasterized parts (design units); the wheel is drawn in px.
+// offset, width} in px, from the generator's measured ink boxes in
+// the GlyphIcons cell; the wheel is drawn in px.
 void glyph_ink_span(Glyph g, int size, int *left, int *width)
 {
-    const float s = (float)size / 42.0f;
-    int dLeft = 0, dWidth = 42;
-    switch (g) {
-    case Glyph::OilCan: dLeft = 0; dWidth = 48; break;
-    case Glyph::OilTemp: dLeft = 7; dWidth = 33; break;
-    case Glyph::Coolant: dLeft = 2; dWidth = 37; break;
-    case Glyph::Pedals: dLeft = 3; dWidth = 32; break;
-    case Glyph::SteeringWheel:
+    if (g == Glyph::SteeringWheel) {
         *left = 2;
         *width = size + 1; // rim diameter incl. stroke
         return;
-    case Glyph::None:
+    }
+    if (g == Glyph::None) {
         *left = 0;
         *width = 0;
         return;
     }
-    *left = (int)lroundf(dLeft * s);
-    *width = (int)lroundf(dWidth * s);
+    const int idx = (int)g - 1;
+    const float s = (float)size / (float)fonts::GlyphIcons.height;
+    *left = (int)lroundf(fonts::GlyphInkLeft[idx] * s);
+    *width = (int)lroundf(fonts::GlyphInkWidth[idx] * s);
 }
 
 // Label row of a metric cell: glyph (if any) + label text. Returns
@@ -101,27 +97,19 @@ int metric_value(Metric metric, const dash_data_t &data, OilPressureMode oilMode
     return 0;
 }
 
-// Glyph drawing works in a 42-unit design space (the FAIcons cell
-// height). Composite glyphs match the universal ISO 2575 dash
-// symbols: oil pressure is an oil can with a drop falling from the
-// spout, coolant temperature is a thermometer standing in waves,
-// oil temperature is a thermometer with an oil drop. Each composite's
-// ink box (design units, measured from the rasterized parts) is used
-// to center the ink on the label text's ink center, like the single
-// icons before. The steering wheel is drawn procedurally: Font
-// Awesome's is Pro-only, and a supercar wheel is three spokes.
+// Composite glyphs match the universal ISO 2575 dash symbols: oil
+// pressure is an oil can with a drop falling from the spout, coolant
+// temperature is a thermometer standing in waves, oil temperature is
+// a thermometer with an oil drop. They are pre-rendered by the font
+// generator into fonts::GlyphIcons at 2x display resolution with
+// properly filtered coverage (assembled at 4x, LANCZOS downscale),
+// and the sprite box-filters them the rest of the way -- so the
+// antialiasing survives to 19px. The steering wheel is drawn
+// procedurally: Font Awesome's is Pro-only, and a supercar wheel is
+// three spokes.
 namespace {
 
-constexpr int kFaOilCan = 0, kFaTemp = 1, kFaGauge = 4, kFaDrop = 5;
 constexpr int kLabelInkCenter = 9; // RobotoBold18 caps: ink top 3, height 12
-
-void iconPart(Sprite *sprite, int faIndex, float dx, float dy, float cellH,
-              float scale, uint16_t color)
-{
-    sprite->setTextColor(color);
-    sprite->setTextSize(cellH * scale / (float)fonts::FAIcons.height);
-    sprite->drawIcon(&fonts::FAIcons, faIndex, (int)lroundf(dx), (int)lroundf(dy));
-}
 
 } // namespace
 
@@ -129,50 +117,7 @@ void draw_glyph(Sprite *sprite, Glyph g, int x, int y, int size, uint16_t color)
 {
     if (g == Glyph::None)
         return;
-    const float s = (float)size / 42.0f; // design units -> px
-    // Composite ink boxes in design units: {inkTop, inkHeight}.
-    int inkTop = 0, inkH = 42;
-    switch (g) {
-    case Glyph::OilCan: inkTop = 8; inkH = 23; break;
-    case Glyph::OilTemp: inkTop = 1; inkH = 40; break;
-    case Glyph::Coolant: inkTop = 1; inkH = 37; break;
-    case Glyph::Pedals: inkTop = 5; inkH = 32; break;
-    default: break;
-    }
-    const float oy = y + kLabelInkCenter - (inkTop + inkH / 2.0f) * s;
-    auto px = [&](float dx) { return x + dx * s; };
-    auto py = [&](float dy) { return oy + dy * s; };
-
-    switch (g) {
-    case Glyph::OilCan: // oil can + drop falling from the spout
-        iconPart(sprite, kFaOilCan, px(0), py(3), 36 * s, 1.0f, color);
-        iconPart(sprite, kFaDrop, px(41), py(17), 10 * s, 1.0f, color);
-        break;
-    case Glyph::OilTemp: // thermometer + oil drop at the bulb
-        iconPart(sprite, kFaTemp, px(6), py(0), 42 * s, 1.0f, color);
-        iconPart(sprite, kFaDrop, px(31), py(25), 12 * s, 1.0f, color);
-        break;
-    case Glyph::Coolant: { // thermometer standing in two wave lines
-        // Waves first (the thermometer silhouette draws over them),
-        // spanning the full glyph width below the bulb.
-        for (int row = 0; row < 2; row++) {
-            const float wy = 31 + row * 6;
-            for (int t = 0; t < 2; t++) { // 2px thick, like the vial
-                int prevX = 0, prevY = 0;
-                for (int i = 0; i <= 7; i++) {
-                    const int xx = (int)lroundf(px(i * 6));
-                    const int yy = (int)lroundf(py(wy - (i % 2 ? 4 : 0))) + t;
-                    if (i > 0)
-                        sprite->drawLine(prevX, prevY, xx, yy, color);
-                    prevX = xx;
-                    prevY = yy;
-                }
-            }
-        }
-        iconPart(sprite, kFaTemp, px(14), py(0), 38 * s, 1.0f, color);
-        break;
-    }
-    case Glyph::SteeringWheel: { // three-spoke wheel, drawn vectorially
+    if (g == Glyph::SteeringWheel) { // three-spoke wheel, vectorially
         const int cx = x + size / 2 + 2, cy = y + kLabelInkCenter;
         const int r = size / 2;
         sprite->drawCircle(cx, cy, r, color);
@@ -183,15 +128,16 @@ void draw_glyph(Sprite *sprite, Glyph g, int x, int y, int size, uint16_t color)
             sprite->drawLine(cx + 2, cy + d, cx + r - 1, cy + d, color); // right
             sprite->drawLine(cx + d, cy + 2, cx + d, cy + r - 1, color); // bottom
         }
-        break;
+        return;
     }
-    case Glyph::Pedals: // drawn smaller: the gauge-high dial is a
-                        // near-full disc and crowds the label row
-        iconPart(sprite, kFaGauge, px(3), py(4), 34 * s, 1.0f, color);
-        break;
-    case Glyph::None:
-        break;
-    }
+    const int idx = (int)g - 1;
+    const float scale = (float)size / (float)fonts::GlyphIcons.height;
+    const float inkCenter = (fonts::GlyphInkTop[idx] +
+                             fonts::GlyphInkHeight[idx] / 2.0f) * scale;
+    sprite->setTextColor(color);
+    sprite->setTextSize(scale);
+    sprite->drawIcon(&fonts::GlyphIcons, idx, x,
+                     y + kLabelInkCenter - (int)lroundf(inkCenter));
 }
 
 GaugeState threshold_state(const Thresholds &t, int value)

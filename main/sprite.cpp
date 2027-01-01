@@ -218,17 +218,39 @@ void Sprite::drawGlyphBitmap(const gfx_font_t *font, int glyphIndex, int x, int 
     const int rowBytes = (gw + 1) / 2; // 4bpp coverage, 2 px per byte
     const int dw = (int)lroundf(gw * _textSize);
     const int dh = (int)lroundf(gh * _textSize);
+    // Coverage is box-filtered: each destination pixel averages the
+    // source coverage under it, so downscaling (icons at 19px from a
+    // 2x render, values at fractional sizes) keeps its antialiasing
+    // instead of point-sampling it away. At scale >= 1 the box is a
+    // single source pixel, i.e. plain nearest-neighbour.
     for (int dy = 0; dy < dh; dy++) {
-        int sy = (int)(dy / _textSize);
-        if (sy >= gh)
-            sy = gh - 1;
-        const uint8_t *row = bits + sy * rowBytes;
+        int sy0 = (int)(dy / _textSize);
+        int sy1 = (int)((dy + 1) / _textSize);
+        if (sy0 >= gh)
+            sy0 = gh - 1;
+        if (sy1 <= sy0)
+            sy1 = sy0 + 1;
+        if (sy1 > gh)
+            sy1 = gh;
         for (int dx = 0; dx < dw; dx++) {
-            int sx = (int)(dx / _textSize);
-            if (sx >= gw)
-                sx = gw - 1;
-            const uint8_t packed = row[sx >> 1];
-            const int cov = (sx & 1) ? (packed & 0x0F) : (packed >> 4);
+            int sx0 = (int)(dx / _textSize);
+            int sx1 = (int)((dx + 1) / _textSize);
+            if (sx0 >= gw)
+                sx0 = gw - 1;
+            if (sx1 <= sx0)
+                sx1 = sx0 + 1;
+            if (sx1 > gw)
+                sx1 = gw;
+            int sum = 0, cnt = 0;
+            for (int yy = sy0; yy < sy1; yy++) {
+                const uint8_t *row = bits + yy * rowBytes;
+                for (int xx = sx0; xx < sx1; xx++) {
+                    const uint8_t packed = row[xx >> 1];
+                    sum += (xx & 1) ? (packed & 0x0F) : (packed >> 4);
+                    cnt++;
+                }
+            }
+            const int cov = cnt ? sum / cnt : 0;
             if (cov == 15)
                 drawPixel(x + dx, y + dy, _textColor);
             else if (cov > 0)

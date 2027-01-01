@@ -157,6 +157,73 @@ def main():
         f"    faicons_bitmaps, faicons_offsets, faicons_widths, faicons_widths,\n"
         f"}};")
 
+    # Composite dash glyphs (GlyphIcons), pre-rendered at 2x display
+    # resolution: each ISO-style composite is assembled from FA parts
+    # at 4x supersampling, then downscaled with LANCZOS so the stored
+    # coverage is properly filtered (drawing the 42px FA cell straight
+    # down to 19px point-samples it and throws the AA away). Part
+    # layout mirrors the design space draw_glyph used before:
+    # (fa code, dx, dy, cell height) in 42-unit design units.
+    OIL_CAN, TEMP, GAUGE, DROP = 0xF613, 0xF2C9, 0xF625, 0xF043
+    composites = [
+        [(OIL_CAN, 0, 3, 36), (DROP, 41, 17, 10)],   # OilCan
+        [(TEMP, 6, 0, 42), (DROP, 31, 25, 12)],      # OilTemp
+        [(TEMP, 14, 0, 38)],                          # Coolant (+ waves)
+        [],                                           # SteeringWheel (procedural)
+        [(GAUGE, 3, 4, 34)],                          # Pedals
+    ]
+    SS, OUT = 4, 2  # supersample factor, stored scale vs design units
+    fa_font_cache = {}
+
+    def fa_part(code, cell_h_design):
+        pt = max(4, round(cell_h_design * 40 / 42 * SS))
+        if pt not in fa_font_cache:
+            fa_font_cache[pt] = ImageFont.truetype(fa_path, pt)
+        font = fa_font_cache[pt]
+        ascent, descent = font.getmetrics()
+        adv = max(2, int(round(font.getlength(chr(code)))))
+        img = Image.new("L", (adv, ascent + descent), 0)
+        ImageDraw.Draw(img).text((0, 0), chr(code), font=font, fill=255, anchor="la")
+        return img
+
+    g_widths, g_offsets, g_blob = [], [], bytearray()
+    g_ink = []  # (left, top, width, height) at stored resolution
+    for gi, parts in enumerate(composites):
+        canvas = Image.new("L", (56 * SS, 42 * SS), 0)
+        if gi == 2:  # Coolant waves under the thermometer
+            d = ImageDraw.Draw(canvas)
+            for row in range(2):
+                wy = 31 + row * 6
+                pts = [(i * 6 * SS, (wy - (4 if i % 2 else 0)) * SS) for i in range(8)]
+                d.line(pts, fill=255, width=2 * SS)
+        for code, dx, dy, h in parts:
+            img = fa_part(code, h)
+            canvas.paste(img, (dx * SS, dy * SS), img)
+        small = canvas.resize((56 * OUT, 42 * OUT), Image.LANCZOS)
+        bb = small.getbbox() or (0, 0, 0, 0)
+        g_ink.append((bb[0], bb[1], bb[2] - bb[0], bb[3] - bb[1]))
+        px = small.load()
+        g_offsets.append(len(g_blob))
+        g_widths.append(56 * OUT)
+        for yy in range(42 * OUT):
+            for xx in range(0, 56 * OUT, 2):
+                hi = px[xx, yy] >> 4
+                lo = (px[xx + 1, yy] >> 4) if xx + 1 < 56 * OUT else 0
+                g_blob.append((hi << 4) | lo)
+    lines.append(emit_array("glyphicons_bitmaps", g_blob, suffix="uint8_t"))
+    lines.append(emit_array("glyphicons_offsets", g_offsets, fmt="{}", suffix="uint32_t"))
+    lines.append(emit_array("glyphicons_widths", g_widths, suffix="uint8_t"))
+    lines.append("")
+    structs.append(emit_array("GlyphInkLeft", [v[0] for v in g_ink], suffix="uint8_t", linkage=""))
+    structs.append(emit_array("GlyphInkTop", [v[1] for v in g_ink], suffix="uint8_t", linkage=""))
+    structs.append(emit_array("GlyphInkWidth", [v[2] for v in g_ink], suffix="uint8_t", linkage=""))
+    structs.append(emit_array("GlyphInkHeight", [v[3] for v in g_ink], suffix="uint8_t", linkage=""))
+    structs.append(
+        "const gfx_font_t GlyphIcons = {\n"
+        f"    {42 * OUT}, 0, {len(composites) - 1},\n"
+        "    glyphicons_bitmaps, glyphicons_offsets, glyphicons_widths, glyphicons_widths,\n"
+        "};")
+
     lines.append("namespace fonts {")
     lines.extend(structs)
     lines.append("} // namespace fonts")

@@ -35,6 +35,11 @@ namespace fonts {
     extern const gfx_font_t RobotoBold48; // defined in fonts_roboto.h (values; tabular digits)
     extern const gfx_font_t RobotoBold148; // defined in fonts_roboto.h (hero value; tabular digits)
     extern const gfx_font_t FAIcons; // defined in fonts_roboto.h (Font Awesome gauge icons, index = Glyph - 1)
+    extern const gfx_font_t GlyphIcons; // pre-rendered composite dash glyphs at 2x, AA-filtered (index = Glyph - 1)
+    extern const uint8_t GlyphInkLeft[];   // per-glyph ink box within the GlyphIcons cell
+    extern const uint8_t GlyphInkTop[];
+    extern const uint8_t GlyphInkWidth[];
+    extern const uint8_t GlyphInkHeight[];
     extern const uint8_t FAIconsInkTop[];    // per-icon ink top within the FAIcons cell
     extern const uint8_t FAIconsInkHeight[]; // per-icon ink height within the FAIcons cell
 }

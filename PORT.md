@@ -764,3 +764,14 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   (Apache 2.0, see tools/fonts/NOTICE-Roboto.txt) into tools/fonts/
   on demand, same as Font Awesome. Label ink center is unchanged
   (Roboto Bold caps also center at 9px in the 19px cell).
+
+## Glyph redraw at AA quality (Dec 31, 2026)
+
+- The composite glyphs are now pre-rendered in the generator
+  (fonts::GlyphIcons): assembled from FA parts at 4x supersampling,
+  LANCZOS-downscaled to a 2x (84px) cell with filtered coverage and
+  measured ink boxes (GlyphInkLeft/Top/Width/Height). Sprite's
+  glyph path box-filters coverage when downscaling, so AA survives
+  to the 19px draw size (and fractional-size values get smoother
+  too). draw_glyph no longer assembles parts at draw time; the
+  steering wheel stays procedural (AA circle + Wu spokes).
