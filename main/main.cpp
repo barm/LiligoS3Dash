@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <cinttypes>
 #include <cstdio>
@@ -317,6 +318,12 @@ static void vTask_DataMock(void *pvParameter)
         const int dtMs = step++ % 3 == 2 ? 16 : 17; // 17 + 17 + 16 = 50 ms
         vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(dtMs));
         sim.tick(dtMs, &out);
+#if CONFIG_S3DASH_MOCK_THREE_DIGITS
+        out.oil_pressure0 += 100;
+        out.oil_pressure1 += 100;
+        out.oil_temp = std::max(out.oil_temp, 100);
+        out.engine_coolant_temp = std::max(out.engine_coolant_temp, 100);
+#endif
         DashData::note_frame_received(); // the sim never goes stale
         dash_data_share.rpm = out.rpm;
         dash_data_share.oil_pressure0 = out.oil_pressure0;

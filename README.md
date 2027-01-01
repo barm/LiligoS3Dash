@@ -23,8 +23,7 @@ the display or BLE code.
   - a CANMIM board (BLE), the stock S3Dash setup, or
   - Brian's CAN breakout board wired to the Long's TX/RX connector
     (CAN transceiver -> TWAI, plus the board's buck power supply and
-    buzzer). Not yet tried on the AMOLED, whose build assumes the same
-    GPIO43/44, or
+    buzzer) on GPIO43/44, or
   - nothing at all, for bench work (driving-simulation mock)
 
 ## Data sources

@@ -59,6 +59,11 @@ config S3DASH_BENCH_CAN_SENDER
         PIN_TWAI_RX to the dash's PIN_TWAI_RX, and ground to ground.
         It sends on the RX pin so that a straight cable works.
 
+config S3DASH_MOCK_THREE_DIGITS
+    bool "Keep the simulated pressures and temperatures at three digits (layout testing)"
+    depends on S3DASH_DATA_SOURCE_MOCK
+    default n
+
 config S3DASH_DATA_STALE_TIMEOUT_MS
     int "Data staleness timeout in ms"
     default 2000

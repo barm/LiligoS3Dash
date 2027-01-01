@@ -942,3 +942,19 @@ The oil pressure shown is the mean of the last 200 ms, counted in frames
 (`kOilSmoothFrames`, per board). The low-pressure alarm uses the raw
 value. `CONFIG_S3DASH_SHOW_BRIGHTNESS` puts the screen brightness where
 the steering gauge is, for testing.
+
+The AMOLED is the board meant for the car now (2027-01-01). Reason:
+it looks better with polarization. On the bench it received the Long's
+simulated drive over the wire without losing a frame.
+
+Breakout wiring, read from photos and the old firmware, not yet tried
+with either new board: 3V to 3.3 V (it sets the transceiver's logic
+level through the VIO jumper), TX to 43, RX to 44, GND to GND. The pad
+that went to GPIO11 is the buzzer. The one that went to GPIO12 ("C")
+runs to a via beside the transceiver's pin 8, so it is most likely
+standby/silent, which R1 (10k) appears to hold low: leave it open, or
+join it to GND if nothing is received. 5 V can feed the AMOLED's VSYS
+pins, which sit behind a diode from USB; the Long's VBUS pins do not.
+
+`CONFIG_S3DASH_MOCK_THREE_DIGITS` keeps the simulated pressures and
+temperatures at three digits, for checking the layout.
