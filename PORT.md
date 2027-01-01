@@ -829,3 +829,6 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   fixed-point polygons; Sprite::drawVectorGlyph fills them
   even-odd with 4x4 supersampled AA. Raster table remains for
   OilTemp and Pedals.
+- Oil can trace retuned (threshold 170, epsilon 1.0): restores
+  the thin negative-space notch under the spout that the default
+  trace had filled in.

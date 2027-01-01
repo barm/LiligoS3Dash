@@ -365,8 +365,12 @@ def main():
         small = canvas.resize((56 * OUT, 42 * OUT), Image.LANCZOS)
         import numpy as _np
         field = _np.asarray(small).astype(float)
-        polys = [simplify(p, 1.6) for p in marching_squares(field, 110)]
-        polys = [p for p in polys if poly_area(p) > 6]
+        # Per-glyph trace tuning: the oil can's spout notch is thin
+        # and only separates at a higher threshold with a tighter
+        # simplification; the coolant traces cleanly at defaults.
+        thresh, eps, min_area = (170, 1.0, 3) if gi == 0 else (110, 1.6, 6)
+        polys = [simplify(p, eps) for p in marching_squares(field, thresh)]
+        polys = [p for p in polys if poly_area(p) > min_area]
         vec_entries.append(polys)
 
     vec_names = {0: "oilcan", 2: "coolant"}
