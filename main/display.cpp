@@ -31,9 +31,15 @@ esp_err_t Display::init()
     // written here on purpose -- it has not been verified on hardware.
 
     ESP_LOGI(TAG, "Initialize QSPI bus");
-    const spi_bus_config_t buscfg = AXS15231B_PANEL_BUS_QSPI_CONFIG(
-        PIN_LCD_SCK, PIN_LCD_D0, PIN_LCD_D1, PIN_LCD_D2, PIN_LCD_D3,
-        LCD_H_RES * 80 * sizeof(uint16_t));
+    // Same fields as the component's AXS15231B_PANEL_BUS_QSPI_CONFIG, which
+    // lists them out of declaration order: fine in C, an error in C++.
+    spi_bus_config_t buscfg = {};
+    buscfg.sclk_io_num = PIN_LCD_SCK;
+    buscfg.data0_io_num = PIN_LCD_D0;
+    buscfg.data1_io_num = PIN_LCD_D1;
+    buscfg.data2_io_num = PIN_LCD_D2;
+    buscfg.data3_io_num = PIN_LCD_D3;
+    buscfg.max_transfer_sz = LCD_H_RES * 80 * sizeof(uint16_t);
     ESP_RETURN_ON_ERROR(spi_bus_initialize(LCD_SPI_HOST, &buscfg, SPI_DMA_CH_AUTO), TAG, "SPI bus init failed");
 
     ESP_LOGI(TAG, "Install panel IO");
@@ -92,7 +98,6 @@ esp_err_t Display::init()
         .timer_sel = LEDC_TIMER,
         .duty = 0,
         .hpoint = 0,
-        .sleep_mode = LEDC_SLEEP_MODE_NO_ALIVE_NO_PD,
         .flags = { .output_invert = 0 },
     };
     ESP_RETURN_ON_ERROR(ledc_channel_config(&ledc_channel), TAG, "LEDC channel config failed");

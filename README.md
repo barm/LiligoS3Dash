@@ -42,6 +42,8 @@ back to the Connecting screen instead of rendering stale data.
 Requires ESP-IDF **>= 5.3** (the `espressif/esp_lcd_axs15231b`
 component's floor). Dependencies come from the ESP-IDF component
 registry via `main/idf_component.yml` -- there are no git submodules.
+On an Apple silicon Mac with Nix, `nix develop` gives a shell with the
+ESP-IDF version CI builds with.
 
 ```
 idf.py set-target esp32s3

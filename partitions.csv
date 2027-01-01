@@ -1,0 +1,5 @@
+# The app is about 1.4 MB, over the default table's 1 MB. nvs, phy_init and the app keep that table's offsets.
+# Name,   Type, SubType, Offset,  Size
+nvs,      data, nvs,     0x9000,  0x6000
+phy_init, data, phy,     0xf000,  0x1000
+factory,  app,  factory, 0x10000, 4M
