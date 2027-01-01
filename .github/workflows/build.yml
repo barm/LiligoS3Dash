@@ -1,0 +1,64 @@
+name: build
+
+# Triggers are push + pull_request only. No pull_request_target /
+# workflow_run (they would run with a privileged token against
+# untrusted code), and every action is pinned to a full commit SHA.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: firmware (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ble
+            fragment: sdkconfig.defaults.ble
+          - name: mock
+            fragment: sdkconfig.defaults.mock
+          - name: twai
+            fragment: sdkconfig.defaults.twai
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # Select the data source by appending the config fragment to
+      # sdkconfig.defaults (the fragment travels via env, not direct
+      # interpolation into the run line).
+      - name: Select data source
+        env:
+          FRAGMENT: ${{ matrix.fragment }}
+        run: cat "$FRAGMENT" >> sdkconfig.defaults
+      - uses: espressif/esp-idf-ci-action@e6f5c74232b1ccd4c97ed641f1e48553853f1fd5 # v1.2.0
+        with:
+          # esp_lcd_axs15231b ^2.1.0 needs ESP-IDF >= 5.3 (see
+          # main/idf_component.yml).
+          esp_idf_version: release-v5.3
+          target: esp32s3
+          path: .
+
+  host-check:
+    name: host check + font freshness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # The generator downloads the Roboto TTFs on demand (network
+      # needed) and uses numpy for the vector glyph tracer. If a
+      # future runner image bumps Pillow/FreeType and the freshness
+      # check goes red on rasterization differences alone,
+      # regenerate the header (python3 tools/gen_fonts.py) in the
+      # same PR.
+      - name: Install font generator dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil python3-numpy
+      - name: Check generated fonts are fresh
+        run: |
+          python3 tools/gen_fonts.py
+          git diff --exit-code main/fonts_roboto.h
+      - name: Run host check
+        run: tools/run_host_check.sh
