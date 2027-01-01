@@ -724,9 +724,8 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
 - Steering wheel glyph is procedural again (FA's is Pro-only):
   2px rim, hub, and three spokes -- left, right, bottom -- like a
   supercar wheel.
-- PedalGauge no longer draws the throttle/brake bar: it draws two
-  pedals (wide red brake left, narrow white throttle right) that
-  fill from the bottom by percentage, captioned BRAKE / THROTTLE.
+- PedalGauge keeps the dual throttle/brake bar; its label is now
+  just PEDALS (Brian: the rename was label-only).
 - PUSHED to barm/LiligoS3Dash main (batch commit bea2c68f + 11
   single-file delete commits for the renames/dropped view; the
   GitHub App's delete_file is one file per commit and parallel

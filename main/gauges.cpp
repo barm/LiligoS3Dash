@@ -246,39 +246,11 @@ void BubbleLevelGauge::draw(Sprite *sprite, Rect box, const dash_data_t &data)
 
 void PedalGauge::draw(Sprite *sprite, Rect box, const dash_data_t &data)
 {
-    Rect zone = labelRow(sprite, box, Glyph::Pedals, "PEDALS", nullptr, 0);
-    zone = rect_below(zone, kBarLabelGap); // breathing room under the label
-
-    // Two pedal stations: brake (wide pedal, red fill) on the left,
-    // throttle (narrow pedal, white fill) on the right, each filling
-    // from the bottom by its percentage, captioned underneath.
-    Rect stations[2];
-    const FlexItem items[2] = { {0, 1}, {0, 1} };
-    flex_layout(zone, FlexDir::Row, 0, 6, items, 2, stations);
-    struct Pedal { int percent; int width; uint16_t fill; const char *caption; };
-    const Pedal pedals[2] = {
-        { data.brake_per, 34, Color::COLOR_RED, "BRAKE" },
-        { data.throttle_per, 22, Color::COLOR_WHITE, "THROTTLE" },
-    };
-    for (int i = 0; i < 2; i++) {
-        const Pedal &p = pedals[i];
-        const Rect st = stations[i];
-        const int pedalH = st.h - 14; // caption takes the bottom 14px
-        const int pedalX = st.x + (st.w - p.width) / 2;
-        // Outline (2px) and fill from the bottom.
-        sprite->fillRect(pedalX, st.y, p.width, 2, Color::COLOR_GRAY_MID);
-        sprite->fillRect(pedalX, st.y + pedalH - 2, p.width, 2, Color::COLOR_GRAY_MID);
-        sprite->fillRect(pedalX, st.y, 2, pedalH, Color::COLOR_GRAY_MID);
-        sprite->fillRect(pedalX + p.width - 2, st.y, 2, pedalH, Color::COLOR_GRAY_MID);
-        int pct = p.percent < 0 ? 0 : (p.percent > 100 ? 100 : p.percent);
-        const int fillH = (pedalH - 4) * pct / 100;
-        if (fillH > 0)
-            sprite->fillRect(pedalX + 2, st.y + pedalH - 2 - fillH,
-                             p.width - 4, fillH, p.fill);
-        // Caption, centered under the pedal.
-        sprite->setFont(&fonts::DejaVu12);
-        sprite->setTextSize(1);
-        sprite->setTextColor(Color::COLOR_GRAY_LIGHT);
-        sprite->drawCenterString(p.caption, st.x + st.w / 2, st.bottom() - 13);
-    }
+    Rect bar = labelRow(sprite, box, Glyph::Pedals, "PEDALS", nullptr, 0);
+    bar = rect_below(bar, kBarLabelGap); // breathing room under the label
+    sprite->fillRect(bar.x, bar.y, bar.w, bar.h, Color::COLOR_GRAY_DARK);
+    sprite->progressBarFromLeft(bar.x, bar.y, bar.w, bar.h,
+                                (double)data.throttle_per / 100, Color::COLOR_WHITE);
+    sprite->progressBarFromLeft(bar.x, bar.y, bar.w, bar.h,
+                                (double)data.brake_per / 100, Color::COLOR_RED);
 }
