@@ -142,15 +142,14 @@ def main():
     SS, OUT = 4, 2  # supersample factor, stored scale vs design units
     import math
 
-    def thermometer(d, cx=24, top=3, bulb_cy=29, bulb_r=6):
+    def thermometer(d, cx=24, top=2, bulb_cy=27, bulb_r=5.5):
+        # The classic tell-tale thermometer: thin stem, solid bulb,
+        # three tick marks on the right of the stem.
         S = lambda v: v * SS
-        d.rounded_rectangle([S(cx - 3), S(top), S(cx + 3), S(bulb_cy)], radius=S(3), fill=255)
+        d.rounded_rectangle([S(cx - 1.7), S(top), S(cx + 1.7), S(bulb_cy)], radius=S(1.7), fill=255)
         d.ellipse([S(cx - bulb_r), S(bulb_cy - bulb_r), S(cx + bulb_r), S(bulb_cy + bulb_r)], fill=255)
-        d.rounded_rectangle([S(cx - 1.4), S(top + 2.5), S(cx + 1.4), S(bulb_cy)], radius=S(1.4), fill=0)
-        d.ellipse([S(cx - bulb_r + 2.6), S(bulb_cy - bulb_r + 2.6),
-                   S(cx + bulb_r - 2.6), S(bulb_cy + bulb_r - 2.6)], fill=0)
-        d.ellipse([S(cx - 2.2), S(bulb_cy - 2.2), S(cx + 2.2), S(bulb_cy + 2.2)], fill=255)
-        d.rounded_rectangle([S(cx - 1.4), S(bulb_cy - 8), S(cx + 1.4), S(bulb_cy)], radius=S(1.4), fill=255)
+        for ty in (top + 5, top + 10.5, top + 16):
+            d.rounded_rectangle([S(cx + 1.2), S(ty), S(cx + 5.6), S(ty + 1.7)], radius=S(0.8), fill=255)
 
     def drop(d, cx, top, h=9, w=5.5):
         S = lambda v: v * SS
@@ -160,28 +159,34 @@ def main():
         d.polygon([(S(cx), S(top))] + pts, fill=255)
         d.ellipse([S(cx - w / 2), S(top + h - w), S(cx + w / 2), S(top + h)], fill=255)
 
-    def sine_wave(d, y_base, x0, x1, amp=2.2, lam=14, width=2):
+    def sine_wave(d, y_base, x0, x1, amp=1.8, lam=11, width=2.2):
         S = lambda v: v * SS
         pts = [(S(x0 + t), S(y_base) - S(amp) * math.sin(2 * math.pi * t / lam))
                for t in [i * 0.5 for i in range(int((x1 - x0) * 2) + 1)]]
-        d.line(pts, fill=255, width=S(width))
+        d.line(pts, fill=255, width=int(S(width)))
 
     def draw_oil_can(d):
+        # Classic oil can: open handle loop on the left, filler knob
+        # on top, long tapered spout, drop falling from the tip.
         S = lambda v: v * SS
-        body = [(13, 13), (28, 13), (47, 5), (48.5, 8), (38, 17),
-                (37, 24), (35, 35), (7, 35), (5, 24), (8, 16)]
-        d.polygon([(S(x), S(y)) for x, y in body], fill=255)
-        d.rounded_rectangle([S(10), S(9), S(17), S(13.5)], radius=S(1.5), fill=255)
-        drop(d, 49, 13, h=8, w=5)
+        d.polygon([(S(x), S(y)) for x, y in [(3, 15), (12, 12.5), (12, 28), (3, 30)]], fill=255)
+        d.polygon([(S(x), S(y)) for x, y in [(5.5, 18), (9.5, 16.5), (9.5, 24.5), (5.5, 26)]], fill=0)
+        d.polygon([(S(x), S(y)) for x, y in [(11, 16), (33, 16), (36, 20), (36, 33),
+                                             (34, 35.5), (13, 35.5), (11, 33)]], fill=255)
+        d.rectangle([S(21.5), S(11.5), S(26.5), S(16.5)], fill=255)
+        d.ellipse([S(20.5), S(5.5), S(27.5), S(12.5)], fill=255)
+        d.polygon([(S(x), S(y)) for x, y in [(32, 17.5), (50, 8.5), (51.5, 11), (36, 24)]], fill=255)
+        drop(d, 50.5, 15, h=8.5, w=5.2)
 
     def draw_oil_temp(d):
-        thermometer(d, cx=20)
-        drop(d, 36, 20, h=11, w=7)
+        thermometer(d, cx=19)
+        drop(d, 35, 18, h=11, w=7)
 
     def draw_coolant(d):
         thermometer(d)
-        sine_wave(d, 35.5, 3, 45)
-        sine_wave(d, 40.5, 3, 45)
+        sine_wave(d, 29.5, 2, 16.5)   # top wave, left of the bulb
+        sine_wave(d, 29.5, 31.5, 46)  # top wave, right of the bulb
+        sine_wave(d, 37, 4, 44)       # bottom wave, continuous
 
     glyph_draws = [draw_oil_can, draw_oil_temp, draw_coolant, None, "pedals"]
     fa_font_cache = {}

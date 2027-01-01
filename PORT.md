@@ -790,3 +790,13 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   oil temp), supersampled and filtered like before. The FA icon
   table is gone from the firmware; the FA font remains only as the
   generator's source for the Pedals gauge part.
+
+## Glyph fidelity pass (Dec 31, 2026)
+
+- Brian: v1 of the vector redraws still were not faithful. The
+  misses, from his reference chart: the oil can has an OPEN HANDLE
+  LOOP on the left and a filler KNOB on top (v1 had neither); the
+  coolant thermometer has TICK MARKS and a solid bulb, and its top
+  wave is SPLIT around the bulb with a continuous wave below (v1
+  had a ring thermometer and full-width waves). All three glyphs
+  redrawn to match; oil temp reuses the same ticked thermometer.
