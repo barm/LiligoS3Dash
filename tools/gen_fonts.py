@@ -151,7 +151,7 @@ def main():
         S = lambda v: v * SS
         d.rounded_rectangle([S(cx - 2.5), S(top), S(cx + 2.5), S(bulb_cy)], radius=S(2.5), fill=255)
         d.ellipse([S(cx - bulb_r), S(bulb_cy - bulb_r), S(cx + bulb_r), S(bulb_cy + bulb_r)], fill=255)
-        for ty in (top + 6.3, top + 13.1, top + 18.9):
+        for ty in (top + 6.3, top + 12.6, top + 18.9):
             d.rounded_rectangle([S(cx + 2), S(ty), S(cx + 13.5), S(ty + 2.6)], radius=S(1.3), fill=255)
 
     def drop(d, cx, top, h=9, w=5.5):
@@ -162,7 +162,7 @@ def main():
         d.polygon([(S(cx), S(top))] + pts, fill=255)
         d.ellipse([S(cx - w / 2), S(top + h - w), S(cx + w / 2), S(top + h)], fill=255)
 
-    def sine_wave(d, y_base, x0, x1, amp=1.15, lam=16.7, width=2.2, phase=-0.05):
+    def sine_wave(d, y_base, x0, x1, amp=1.15, lam=16.7, width=2.2, phase=-3.57):
         S = lambda v: v * SS
         pts = [(S(x0 + t), S(y_base) - S(amp) * math.sin(2 * math.pi * t / lam + phase))
                for t in [i * 0.5 for i in range(int((x1 - x0) * 2) + 1)]]
@@ -190,7 +190,7 @@ def main():
         # thermometer is drawn over them so the top wave crosses
         # the bulb at its center (measured: wave at 0.72 of ink
         # height, bulb center 0.712). Lower wave at 0.925.
-        sine_wave(d, 30.1, 6, 50)
+        sine_wave(d, 30.8, 6, 50)
         sine_wave(d, 39.0, 6, 50)
         thermometer(d)
 

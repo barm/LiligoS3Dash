@@ -815,3 +815,6 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   lambda 0.38W / amp 0.028H cresting behind the bulb center, top
   wave at 0.72H, lower at ~0.94H with clear space under the bulb.
   Final overlay IoU 0.68 against the (glow-blurred) photo.
+- Phase corrected per Brian: the top wave has a TROUGH centered
+  under the bulb (not a crest), crossing the bulb's lower third;
+  thermometer gradations made evenly spaced (6.3 units).
