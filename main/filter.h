@@ -4,8 +4,8 @@
 // Windowed moving-average smoothing for gauge values. A gauge with
 // window N displays the mean of the last N samples it was shown
 // (fewer until the window fills); window 1 is a passthrough. The
-// window is counted in rendered frames -- at the dash's refresh rate
-// a window of 5 is a quarter-second-ish of smoothing, enough to take
+// window is counted in rendered frames -- at 60 fps a window of 5 is
+// just under a tenth of a second of smoothing, enough to take
 // the jitter out of a steering angle or a noisy sender without
 // lagging a temperature. Header-only, host-tested.
 

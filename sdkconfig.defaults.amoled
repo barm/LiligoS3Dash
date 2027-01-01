@@ -1,0 +1,3 @@
+# Build for the T-Display-S3 AMOLED 1.91" (append to sdkconfig.defaults,
+# together with a data-source fragment).
+CONFIG_S3DASH_BOARD_AMOLED_191=y

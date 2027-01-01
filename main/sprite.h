@@ -113,18 +113,21 @@ private:
     // the AA path for glyphs, lines and circles.
     void blendPixel(int x, int y, uint16_t color, int alpha)
     {
-        if ((unsigned)x >= (unsigned)_width || (unsigned)y >= (unsigned)_height || alpha <= 0)
-            return;
+        if ((unsigned)x < (unsigned)_width && (unsigned)y < (unsigned)_height && alpha > 0)
+            blend(&_buffer[y * _width + x], color, alpha);
+    }
+    static void blend(uint16_t *px, uint16_t color, int alpha)
+    {
         if (alpha >= 255) {
-            _buffer[y * _width + x] = color;
+            *px = color;
             return;
         }
-        const uint16_t bg = _buffer[y * _width + x];
+        const uint16_t bg = *px;
         const int ia = 255 - alpha;
         const int r = (((color >> 11) & 0x1F) * alpha + ((bg >> 11) & 0x1F) * ia) / 255;
         const int g = (((color >> 5) & 0x3F) * alpha + ((bg >> 5) & 0x3F) * ia) / 255;
         const int b = ((color & 0x1F) * alpha + (bg & 0x1F) * ia) / 255;
-        _buffer[y * _width + x] = (uint16_t)((r << 11) | (g << 5) | b);
+        *px = (uint16_t)((r << 11) | (g << 5) | b);
     }
     void drawGlyphBitmap(const gfx_font_t *font, int glyphIndex, int x, int y);
     int glyphAdvance(const gfx_font_t *font, char c) const;

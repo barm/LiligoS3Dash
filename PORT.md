@@ -1,15 +1,16 @@
 # S3Dash → LilyGO T-Display-S3 Long port
 
-Status: code complete, host-verified. **Not yet compiled with ESP-IDF and
-not yet flashed** — ESP-IDF is not installed on the machine this port was
-written on, so the first `idf.py build` is still to come (see Build steps).
+Status: running on hardware, on the Long and on the T-Display-S3 AMOLED
+1.91". **For the display, start with "Hardware bring-up" at the end**: the
+sections before it are the history, written before anything had been
+flashed, and their display details are superseded.
 Baseline: upstream HPDE-Tools/S3Dash main @ 66a0631c73 (Brian's fork
 barm/LiligoS3Dash is 0 ahead / 5 behind upstream; his changes were merged
 upstream and he asked to discard the fork delta, so the port starts from
 upstream). Nothing has been pushed anywhere.
 
 Target: LilyGO T-Display-S3 Long — ESP32-S3R8, 16 MB flash, 8 MB PSRAM,
-3.4" 180×640 AMOLED (AXS15231B, QSPI), used as a 640×180 landscape bar.
+3.4" 180×640 LCD with an LED backlight (AXS15231B, QSPI), used as a 640×180 landscape bar.
 QSPI pins: BL=GPIO1, SCK=17, RST=16, CS=12, D0=13, D1=18, D2=21, D3=14.
 
 ## What changed, file by file
@@ -85,7 +86,7 @@ Edited:
 - `main/CMakeLists.txt` — sources add `display.cpp` / `gfx_canvas.cpp`;
   REQUIRES drops LovyanGFX, adds `driver esp_lcd nvs_flash esp_timer`.
 - `sdkconfig.defaults` — 16 MB flash, octal PSRAM on (framebuffer),
-  and **console on USB CDC**: UART0 is GPIO43/44, which the breakout
+  and **console on USB Serial/JTAG**: UART0 is GPIO43/44, which the breakout
   board owns (below). `ble.cpp`/`ble.h` and dash-data logic are
   otherwise untouched.
 
@@ -149,7 +150,7 @@ idf.py set-target esp32s3        # ESP-IDF >= 5.3
 idf.py menuconfig                # optional: S3Dash → data source
                                  # (BLE default / TWAI / driving sim)
 idf.py build
-idf.py -p <port> flash monitor   # console is on USB CDC
+idf.py -p <port> flash monitor   # console is on USB Serial/JTAG
 ```
 
 For a first bench smoke test, selecting the MOCK source gives a fully
@@ -174,6 +175,8 @@ alive dash with no CAN hardware attached.
   only the IDF-free files were compiler-checked.
 
 ## Open risks
+
+(Items 1–4 are settled; see "Hardware bring-up".)
 
 1. **PMU rail (most likely first-flash blocker).** The Long's SY6970
    PMU may need its display rail configured before the panel lights —
@@ -843,3 +846,49 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   three narrow spokes (left/right/down) with lightening holes,
   and traced to a vector like the others. The Phosphor PGM is
   removed.
+
+## Hardware bring-up (2027-01-01)
+
+Both boards run the dash. `main/display.cpp` talks to both panels through
+the SPI master driver; the `esp_lcd_axs15231b` component is gone. They use
+the same QSPI framing (opcode 0x02 for commands, 0x32 for pixels), so a
+board is a pin block in `board.h`, a geometry block in `display.h` and an
+init table in `display.cpp`.
+
+What the Long's AXS15231B needs. Getting any of these wrong gives a black
+screen with the backlight on and **no error anywhere**:
+
+- **Data line (D0) resting high** between transfers. ESP-IDF 5.3 rests it
+  low and has no option for it, so `Display::init()` sets
+  `GPSPI2.ctrl.d_pol`.
+- **Long waits in the init sequence.** With LilyGO's 20 ms waits the panel
+  stayed black at a 1 kHz tick and lit at 100 Hz, where each wait rounds
+  up to as much as 30 ms. We wait 150 ms. Which of the waits matters was
+  not narrowed down.
+- Both are needed. Six color-test images cycling on one board: 100 Hz tick
+  with the line high lit; line low, or a 1 kHz tick with short waits, did
+  not; 1 kHz with long waits did.
+
+Also learned:
+
+- The component's `disp_on_off` (2.1.1) has its argument backwards, and its
+  default init sequence is for another panel.
+- A full frame cannot be sent from PSRAM in one go: the driver needs
+  internal bounce buffers it cannot get. Frames go out in strips from two
+  internal buffers, one filling while the other is sent. One transaction
+  carries at most 32 KB.
+- The SY6970 PMU needs no setup for the panel to light. The OTG warning
+  above still stands.
+
+AMOLED (RM67162): GPIO38 enables the panel supply, brightness is command
+0x51, and MADCTL gives landscape without rotating in software.
+
+Frame rate, simulated drive: AMOLED about 60 fps (the cap; draw 4 ms, send
+7 ms), Long about 43 fps (draw 4 ms, send 18 ms, limited by its 32 MHz
+clock setting). The first AMOLED build ran at 2.9 fps, because vector
+glyphs were rasterized again on every frame. Now they are cached, gauges
+repaint only when their value changes, and the build optimizes for speed.
+`tools/host_check.cpp` checks that partial repaints match full ones.
+
+`DashView` now lives across frames, so the steering gauge's smoothing
+filter takes effect; before, it was rebuilt every frame and did nothing.

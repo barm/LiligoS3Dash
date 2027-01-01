@@ -1,25 +1,30 @@
-# S3Dash for the T-Display-S3 Long
+# S3Dash for the T-Display-S3 Long and AMOLED
 
 A fork of [HPDE-Tools/S3Dash](https://github.com/HPDE-Tools/S3Dash)
-ported from the LilyGO T-Display-S3 (320x170 ST7789) to the **LilyGO
-T-Display-S3 Long** (640x180 AXS15231B AMOLED). It renders the same
+ported from the LilyGO T-Display-S3 (320x170 ST7789) to two boards: the
+**LilyGO T-Display-S3 Long** (640x180 LCD, AXS15231B) and the **LilyGO
+T-Display-S3 AMOLED 1.91"** (536x240, RM67162). It renders the same
 dash data -- RPM/shift lights, oil pressure with a low-pressure alarm,
-oil and coolant temperature, throttle/brake, steering angle -- on the
-Long's wide bar display.
+oil and coolant temperature, throttle/brake, steering angle -- with a
+layout for each screen.
 
 **[PORT.md](PORT.md)** is the engineering log: what changed and why,
-the pin/GPIO analysis, open hardware questions (SY6970 PMU rail,
-vendor panel init), and the refactor history. Read it before changing
+the pin/GPIO analysis, what the panels need to light up, and the
+refactor history. Read it before changing
 the display or BLE code.
 
 ## Hardware
 
-- LilyGO T-Display-S3 Long (ESP32-S3R8, 16 MB flash, 8 MB PSRAM)
+- One of these boards (both ESP32-S3R8, 16 MB flash, 8 MB PSRAM),
+  selected at build time under S3Dash -> Board:
+  - LilyGO T-Display-S3 Long (default)
+  - LilyGO T-Display-S3 AMOLED 1.91" (the QSPI version)
 - One of these data sources:
   - a CANMIM board (BLE), the stock S3Dash setup, or
   - Brian's CAN breakout board wired to the Long's TX/RX connector
     (CAN transceiver -> TWAI, plus the board's buck power supply and
-    buzzer), or
+    buzzer). Not yet tried on the AMOLED, whose build assumes the same
+    GPIO43/44, or
   - nothing at all, for bench work (driving-simulation mock)
 
 ## Data sources
@@ -39,26 +44,29 @@ back to the Connecting screen instead of rendering stale data.
 
 ## Build
 
-Requires ESP-IDF **>= 5.3** (the `espressif/esp_lcd_axs15231b`
-component's floor). Dependencies come from the ESP-IDF component
-registry via `main/idf_component.yml` -- there are no git submodules.
+Requires ESP-IDF **>= 5.3**. There are no other dependencies and no git
+submodules.
 On an Apple silicon Mac with Nix, `nix develop` gives a shell with the
 ESP-IDF version CI builds with.
 
 ```
 idf.py set-target esp32s3
-idf.py menuconfig   # optional: pick the data source under "S3Dash"
+idf.py menuconfig   # optional: pick the board and data source under "S3Dash"
 idf.py build
 idf.py -p <port> flash monitor
 ```
 
-The console is on USB CDC: UART0 (GPIO43/44) belongs to the CAN
+To choose without menuconfig, append fragments to `sdkconfig.defaults`
+before the first build, as CI does -- for example
+`cat sdkconfig.defaults.amoled sdkconfig.defaults.mock >> sdkconfig.defaults`.
+
+The console is on USB Serial/JTAG: UART0 (GPIO43/44) belongs to the CAN
 breakout. The firmware version reported at boot comes from
 `git describe` (see the top-level `CMakeLists.txt`), so a unit can be
 matched to a build.
 
 CI (`.github/workflows/build.yml`) builds all three data-source
-configurations and runs the host check on every push and pull request.
+configurations for both boards and runs the host check on every push and pull request.
 
 ## Host-side check
 

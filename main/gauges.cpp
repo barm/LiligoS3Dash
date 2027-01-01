@@ -1,13 +1,18 @@
 #include "gauges.h"
+#include "display.h" // kDashLabelSize
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
 namespace {
 
-constexpr int kLabelHeight = 21;
+// Labels use the 48px font scaled down: it stays sharp, and the size can
+// suit each board (kDashLabelSize, display.h).
+constexpr float kLabelScale = kDashLabelSize / 48.0f;
+constexpr int kLabelHeight = kDashLabelSize + 2;
 constexpr int kBoxPad = 4;
-constexpr int kGlyphSize = 19;
+constexpr int kGlyphSize = kDashLabelSize;
 constexpr int kGlyphGap = 8;
 constexpr int kBarLabelGap = 12; // extra space between the pedal label and its bar
 
@@ -38,7 +43,7 @@ void glyph_ink_span(Glyph g, int size, int *left, int *width)
 // starts a fixed gap after the glyph's INK (not its cell), so the
 // visible spacing is the same for every glyph.
 Rect labelRow(Sprite *sprite, Rect box, Glyph glyph, const char *label,
-              const char *label2, uint16_t label2Color)
+              const char *label2, uint16_t label2Color, int *endX = nullptr)
 {
     Rect inner = rect_inset(box, kBoxPad);
     int textX = inner.x;
@@ -49,15 +54,25 @@ Rect labelRow(Sprite *sprite, Rect box, Glyph glyph, const char *label,
         glyph_ink_span(glyph, kGlyphSize, &inkLeft, &inkWidth);
         textX += inkLeft + inkWidth + kGlyphGap;
     }
-    sprite->setFont(&fonts::RobotoBold18);
-    sprite->setTextSize(1);
+    sprite->setFont(&fonts::RobotoBold48);
+    sprite->setTextSize(kLabelScale);
     sprite->setTextColor(Color::COLOR_GRAY_LIGHT);
     sprite->drawString(label, textX, inner.y);
     if (label2) {
         sprite->setTextColor(label2Color);
         sprite->drawString(label2, textX + sprite->textWidth(label), inner.y);
     }
+    if (endX)
+        *endX = textX + sprite->textWidth(label) + (label2 ? sprite->textWidth(label2) : 0);
     return rect_below(inner, kLabelHeight);
+}
+
+// The scale drawValueFit would use for `text` in `zone`.
+float fitScale(Sprite *sprite, const gfx_font_t *font, const char *text, Rect zone)
+{
+    sprite->setFont(font);
+    sprite->setTextSize(1.0f);
+    return std::min((float)zone.w / sprite->textWidth(text), (float)zone.h / font->height);
 }
 
 // Draw text right-aligned in the zone, scaled down to fit the zone's
@@ -104,12 +119,12 @@ int metric_value(Metric metric, const dash_data_t &data, OilPressureMode oilMode
 // generator into fonts::GlyphIcons at 2x display resolution with
 // properly filtered coverage (assembled at 4x, LANCZOS downscale),
 // and the sprite box-filters them the rest of the way -- so the
-// antialiasing survives to 19px. The steering wheel is drawn
+// antialiasing survives to label size. The steering wheel is drawn
 // procedurally: Font Awesome's is Pro-only, and a supercar wheel is
 // three spokes.
 namespace {
 
-constexpr int kLabelInkCenter = 9; // RobotoBold18 caps: ink top 3, height 12
+constexpr int kLabelInkCenter = kDashLabelSize * 23 / 48; // RobotoBold48 caps: ink rows 9-37
 
 } // namespace
 
@@ -168,11 +183,19 @@ const char *NumericGauge::labelText() const
     return label;
 }
 
-void NumericGauge::draw(Sprite *sprite, Rect box, const dash_data_t &data)
+bool NumericGauge::update(const dash_data_t &data)
 {
+    const int now = filter.push(metric_value(metric, data, oilMode));
+    changed |= now != value;
+    value = now;
+    return changed;
+}
+
+void NumericGauge::paint(Sprite *sprite, Rect box)
+{
+    changed = false;
     // Unit follows the name with no parentheses, in dark gray.
     Rect zone = labelRow(sprite, box, glyph, labelText(), unit, Color::COLOR_GRAY_MID);
-    const int value = filter.push(metric_value(metric, data, oilMode));
     if (highlight) {
         sprite->fillRect(zone.x, zone.y, zone.w, zone.h, Color::COLOR_YELLOW);
         sprite->setTextColor(Color::COLOR_RED);
@@ -186,17 +209,31 @@ void NumericGauge::draw(Sprite *sprite, Rect box, const dash_data_t &data)
     drawValueFit(sprite, font, std::to_string(value).c_str(), zone, maxScale);
 }
 
-void BubbleLevelGauge::draw(Sprite *sprite, Rect box, const dash_data_t &data)
+bool BubbleLevelGauge::update(const dash_data_t &data)
 {
-    Rect zone = labelRow(sprite, box, glyph, label, unit, Color::COLOR_GRAY_MID);
-    const int value = filter.push(metric_value(metric, data, OilPressureMode::OILP_0));
+    const int now = filter.push(metric_value(metric, data, OilPressureMode::OILP_0));
+    changed |= now != value;
+    value = now;
+    return changed;
+}
+
+void BubbleLevelGauge::paint(Sprite *sprite, Rect box)
+{
+    changed = false;
+    int labelEnd = 0;
+    Rect zone = labelRow(sprite, box, glyph, label, unit, Color::COLOR_GRAY_MID, &labelEnd);
 
     // Zone splits into the numeric value (grows) over the vial (16px).
     Rect rows[2];
     const FlexItem rowItems[2] = { {0, 1}, {16, 0} };
     flex_layout(zone, FlexDir::Column, 0, 6, rowItems, 2, rows);
+    // In a wide, short cell the value is larger beside the label than
+    // under it. Decided on the widest value, so it never jumps.
+    const int top = box.y + kBoxPad, left = labelEnd + kGlyphGap;
+    const Rect beside = { left, top, rows[0].right() - left, rows[0].bottom() - top };
+    const bool useBeside = fitScale(sprite, font, "-888", beside) > fitScale(sprite, font, "-888", rows[0]);
     sprite->setTextColor(Color::COLOR_WHITE);
-    drawValueFit(sprite, font, std::to_string(value).c_str(), rows[0], maxScale, true);
+    drawValueFit(sprite, font, std::to_string(value).c_str(), useBeside ? beside : rows[0], maxScale, true);
 
     // The vial: 2px outline plus a single 2px center line (zero
     // mark) -- 1px lines wash out on the real panel.
@@ -213,13 +250,22 @@ void BubbleLevelGauge::draw(Sprite *sprite, Rect box, const dash_data_t &data)
     sprite->fillRect(bcx - bubbleW / 2, vial.y + 4, bubbleW, vial.h - 8, Color::COLOR_WHITE);
 }
 
-void PedalGauge::draw(Sprite *sprite, Rect box, const dash_data_t &data)
+bool PedalGauge::update(const dash_data_t &data)
 {
+    changed |= data.throttle_per != throttle || data.brake_per != brake;
+    throttle = data.throttle_per;
+    brake = data.brake_per;
+    return changed;
+}
+
+void PedalGauge::paint(Sprite *sprite, Rect box)
+{
+    changed = false;
     Rect bar = labelRow(sprite, box, Glyph::Pedals, "PEDALS", nullptr, 0);
     bar = rect_below(bar, kBarLabelGap); // breathing room under the label
     sprite->fillRect(bar.x, bar.y, bar.w, bar.h, Color::COLOR_GRAY_DARK);
     sprite->progressBarFromLeft(bar.x, bar.y, bar.w, bar.h,
-                                (double)data.throttle_per / 100, Color::COLOR_WHITE);
+                                (double)throttle / 100, Color::COLOR_WHITE);
     sprite->progressBarFromLeft(bar.x, bar.y, bar.w, bar.h,
-                                (double)data.brake_per / 100, Color::COLOR_RED);
+                                (double)brake / 100, Color::COLOR_RED);
 }

@@ -117,6 +117,37 @@ int main()
     long dashPx = countLit(fb);
     CHECK(dashPx > 3000, "DashView lit too few pixels: %ld", dashPx);
 
+    // Repainting only what changed must give the same picture as
+    // repainting everything, through a whole drive at 60 updates a
+    // second, with the alarm flashing and the sensor being switched.
+    {
+        uint16_t *fb2 = (uint16_t *)calloc(W * H, sizeof(uint16_t));
+        Sprite sprite2;
+        sprite2.setBuffer(fb2, W, H);
+        DashView partial(&sprite), full(&sprite2);
+        DriveSim drive(100);
+        drive_sim_output_t o;
+        int differing = 0;
+        for (int i = 0; i < 9000; i++) { // 150 s
+            drive.tick(i % 3 == 2 ? 16 : 17, &o);
+            dash_data_t d = { o.rpm, o.oil_pressure0, o.oil_pressure1, o.oil_temp,
+                              o.engine_coolant_temp, o.throttle_per, o.brake_per, o.steering };
+            for (DashView *v : { &partial, &full }) {
+                v->setOilP(i / 700 % 2 ? OilPressureMode::OILP_1 : OilPressureMode::OILP_0);
+                v->setInvertColor(i % 900 > 800 && i / 6 % 2);
+            }
+            full.invalidate();
+            partial.render(&d);
+            full.render(&d);
+            if (memcmp(fb, fb2, W * H * sizeof(uint16_t)) != 0)
+                differing++;
+        }
+        CHECK(differing == 0, "partial repaint differs from full repaint in %d frames", differing);
+        free(fb2);
+    }
+
+    sprite.fillScreen(0);
+    dash.invalidate();
     dash.setInvertColor(true); // alarm highlight path
     dash.render(&data);
     CHECK(countLit(fb) > dashPx, "alarm render should light the highlight rect");

@@ -58,7 +58,18 @@ class Gauge
 {
 public:
     virtual ~Gauge() = default;
-    virtual void draw(Sprite *sprite, Rect box, const dash_data_t &data) = 0;
+    // Take in new data. Returns true when the gauge would look different
+    // from the last paint, so a view can skip gauges that have not moved.
+    // Call once per frame: smoothing counts calls.
+    virtual bool update(const dash_data_t &data) = 0;
+    // Draw the current state. The box must already be cleared.
+    virtual void paint(Sprite *sprite, Rect box) = 0;
+
+    void draw(Sprite *sprite, Rect box, const dash_data_t &data)
+    {
+        update(data);
+        paint(sprite, box);
+    }
 };
 
 // Label + one big number, fit-scaled into the box's value zone.
@@ -77,12 +88,21 @@ public:
     {
     }
 
-    void draw(Sprite *sprite, Rect box, const dash_data_t &data) override;
+    bool update(const dash_data_t &data) override;
+    void paint(Sprite *sprite, Rect box) override;
 
     // OilPressure only: which sender (drives value and label), and
     // the low-pressure alarm highlight (yellow zone, red digits).
-    void setOilMode(OilPressureMode mode) { oilMode = mode; }
-    void setHighlight(bool on) { highlight = on; }
+    void setOilMode(OilPressureMode mode)
+    {
+        changed |= mode != oilMode;
+        oilMode = mode;
+    }
+    void setHighlight(bool on)
+    {
+        changed |= on != highlight;
+        highlight = on;
+    }
 
 private:
     const char *labelText() const;
@@ -97,6 +117,8 @@ private:
     MovingAverage filter;
     OilPressureMode oilMode = OilPressureMode::OILP_0;
     bool highlight = false;
+    bool changed = true;
+    int value = 0;
 };
 
 // Bubble level for a bipolar value (steering angle): a horizontal
@@ -115,13 +137,16 @@ public:
     {
     }
 
-    void draw(Sprite *sprite, Rect box, const dash_data_t &data) override;
+    bool update(const dash_data_t &data) override;
+    void paint(Sprite *sprite, Rect box) override;
 
 private:
     const char *label;
     const char *unit;
     Metric metric;
     Glyph glyph;
+    bool changed = true;
+    int value = 0;
     int minValue, maxValue;
     const gfx_font_t *font;
     float maxScale;
@@ -138,7 +163,13 @@ int bubble_center_x(int trackX, int trackW, int bubbleW,
 class PedalGauge : public Gauge
 {
 public:
-    void draw(Sprite *sprite, Rect box, const dash_data_t &data) override;
+    bool update(const dash_data_t &data) override;
+    void paint(Sprite *sprite, Rect box) override;
+
+private:
+    bool changed = true;
+    int throttle = 0;
+    int brake = 0;
 };
 
 #endif

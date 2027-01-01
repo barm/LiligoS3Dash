@@ -23,6 +23,11 @@ class DashView
 {
 private:
     Sprite *sprite;
+    bool repaintAll = true;
+
+    // Values other than the hero: at most 96 px tall. Scaled down from
+    // the big font, because enlarging the 48px one leaves jagged edges.
+    static constexpr float kValueScale = 96.0f / 148.0f;
 
     // Thresholds: oil pressure is low-bad (warn <= 12 psi, error
     // <= 7; the RPM-aware alarm in input.cpp stays the primary
@@ -32,19 +37,24 @@ private:
                             &fonts::RobotoBold148, 1.0f,
                             Thresholds{ true, false, 12, 7 } };
     NumericGauge oiltGauge{ "OILT ", "F", Metric::OilTemp, Glyph::OilTemp,
-                            &fonts::RobotoBold48, 2.0f,
+                            &fonts::RobotoBold148, kValueScale,
                             Thresholds{ true, true, 250, 270 } };
     NumericGauge ectGauge{ "ECT ", "F", Metric::CoolantTemp, Glyph::Coolant,
-                           &fonts::RobotoBold48, 2.0f,
+                           &fonts::RobotoBold148, kValueScale,
                            Thresholds{ true, true, 225, 240 } };
     BubbleLevelGauge steerGauge{ "STEER", nullptr, Metric::Steering, Glyph::SteeringWheel,
-                                 -720, 720, &fonts::RobotoBold48, 2.0f, 5 };
+                                 -720, 720, &fonts::RobotoBold148, kValueScale, 5 };
     PedalGauge pedalGauge;
 
 public:
     DashView(Sprite *renderOn);
 
+    // Draws over the previous frame, repainting only what changed.
     void render(dash_data_t *dash_data);
+
+    // Call when something else has drawn on the sprite: the next render
+    // repaints everything.
+    void invalidate() { repaintAll = true; }
 
     void setOilP(OilPressureMode mode);
 

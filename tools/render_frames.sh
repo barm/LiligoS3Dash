@@ -3,10 +3,11 @@
 # convert the PPM frames to PNG and build a contact sheet with PIL.
 # Output defaults to ../../frames (i.e. ~/workspace/s3dash-port/frames,
 # outside the repo). Usage: tools/render_frames.sh [output-dir]
+# Set S3DASH_BOARD=AMOLED_191 for the AMOLED layout (default: LONG).
 set -e
 cd "$(dirname "$0")/.."
 OUT="${1:-$PWD/../frames}"
-g++ -std=c++17 -Wall -Wextra -DS3DASH_HOST_TEST \
+g++ -std=c++17 -Wall -Wextra -DS3DASH_HOST_TEST -DCONFIG_S3DASH_BOARD_${S3DASH_BOARD:-LONG}=1 \
     -Imain -Imain/views \
     tools/render_frames.cpp \
     main/sprite.cpp \
@@ -14,8 +15,8 @@ g++ -std=c++17 -Wall -Wextra -DS3DASH_HOST_TEST \
     main/dash_data.cpp \
     main/views/dash_view.cpp \
     main/views/connecting_view.cpp \
-    -o /tmp/s3dash_render_frames
-/tmp/s3dash_render_frames "$OUT"
+    -o /tmp/s3dash_render_frames_${S3DASH_BOARD:-LONG}
+/tmp/s3dash_render_frames_${S3DASH_BOARD:-LONG} "$OUT"
 
 python3 - "$OUT" <<'PYEOF'
 import sys, os, glob
@@ -49,7 +50,8 @@ for seg, fracs in (("idle", (0.0, 0.5, 1.0)),
         if p:
             choices.append((f"{seg} {os.path.basename(p)[11:-4]}", p))
 
-TW, TH, LABEL, COLS = 320, 90, 14, 4
+W, H = Image.open(choices[0][1]).size
+TW, TH, LABEL, COLS = 320, 320 * H // W, 14, 4
 rows = (len(choices) + COLS - 1) // COLS
 sheet = Image.new("RGB", (COLS * TW, rows * (TH + LABEL)), (24, 24, 24))
 draw = ImageDraw.Draw(sheet)

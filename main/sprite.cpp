@@ -8,9 +8,11 @@
 #include "fonts_roboto.h"
 #include "display.h" // Display (firmware builds only; guarded out in host builds)
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <utility>
+#include <vector>
 
 void Sprite::setBuffer(uint16_t *buffer, int width, int height)
 {
@@ -23,8 +25,10 @@ void Sprite::fillScreen(uint16_t color)
 {
     if (!_buffer)
         return;
-    for (int i = 0; i < _width * _height; i++)
-        _buffer[i] = color;
+    if ((color >> 8) == (color & 0xFF)) // black and white: one repeated byte
+        memset(_buffer, color & 0xFF, (size_t)_width * _height * sizeof(uint16_t));
+    else
+        std::fill_n(_buffer, _width * _height, color);
 }
 
 void Sprite::fillRect(int x, int y, int w, int h, uint16_t color)
@@ -223,7 +227,37 @@ void Sprite::drawGlyphBitmap(const gfx_font_t *font, int glyphIndex, int x, int 
     // 2x render, values at fractional sizes) keeps its antialiasing
     // instead of point-sampling it away. At scale >= 1 the box is a
     // single source pixel, i.e. plain nearest-neighbour.
+    // The source span of each column is the same on every row, so work
+    // those out once: the divisions are what made large digits slow.
+    struct Span { int16_t from, to; };
+    static std::vector<Span> cols; // only the LCD task draws
+    cols.resize(dw);
+    for (int dx = 0; dx < dw; dx++) {
+        int sx0 = (int)(dx / _textSize);
+        int sx1 = (int)((dx + 1) / _textSize);
+        if (sx0 >= gw)
+            sx0 = gw - 1;
+        if (sx1 <= sx0)
+            sx1 = sx0 + 1;
+        if (sx1 > gw)
+            sx1 = gw;
+        cols[dx] = { (int16_t)sx0, (int16_t)sx1 };
+    }
+    // Most text lands on black, so those 16 blends are looked up.
+    uint16_t onBlack[16];
+    for (int cov = 0; cov < 16; cov++) {
+        uint16_t px = 0;
+        blend(&px, _textColor, cov * 17);
+        onBlack[cov] = px;
+    }
+    const int dx0 = x < 0 ? -x : 0;
+    const int dx1 = x + dw > _width ? _width - x : dw;
+    static std::vector<uint8_t> coverage; // one destination row
+    coverage.resize(dw);
+    int haveFrom = -1, haveTo = -1; // source rows `coverage` was made from
     for (int dy = 0; dy < dh; dy++) {
+        if (y + dy < 0 || y + dy >= _height)
+            continue;
         int sy0 = (int)(dy / _textSize);
         int sy1 = (int)((dy + 1) / _textSize);
         if (sy0 >= gh)
@@ -232,29 +266,34 @@ void Sprite::drawGlyphBitmap(const gfx_font_t *font, int glyphIndex, int x, int 
             sy1 = sy0 + 1;
         if (sy1 > gh)
             sy1 = gh;
-        for (int dx = 0; dx < dw; dx++) {
-            int sx0 = (int)(dx / _textSize);
-            int sx1 = (int)((dx + 1) / _textSize);
-            if (sx0 >= gw)
-                sx0 = gw - 1;
-            if (sx1 <= sx0)
-                sx1 = sx0 + 1;
-            if (sx1 > gw)
-                sx1 = gw;
-            int sum = 0, cnt = 0;
-            for (int yy = sy0; yy < sy1; yy++) {
-                const uint8_t *row = bits + yy * rowBytes;
-                for (int xx = sx0; xx < sx1; xx++) {
-                    const uint8_t packed = row[xx >> 1];
-                    sum += (xx & 1) ? (packed & 0x0F) : (packed >> 4);
-                    cnt++;
+        if (sy0 != haveFrom || sy1 != haveTo) { // enlarged text repeats rows
+            haveFrom = sy0;
+            haveTo = sy1;
+            for (int dx = dx0; dx < dx1; dx++) {
+                const int sx0 = cols[dx].from, sx1 = cols[dx].to;
+                int sum = 0;
+                for (int yy = sy0; yy < sy1; yy++) {
+                    const uint8_t *row = bits + yy * rowBytes;
+                    for (int xx = sx0; xx < sx1; xx++) {
+                        const uint8_t packed = row[xx >> 1];
+                        sum += (xx & 1) ? (packed & 0x0F) : (packed >> 4);
+                    }
                 }
+                const int cnt = (sy1 - sy0) * (sx1 - sx0);
+                coverage[dx] = (uint8_t)(cnt > 1 ? sum / cnt : sum);
             }
-            const int cov = cnt ? sum / cnt : 0;
+        }
+        uint16_t *dst = _buffer + (y + dy) * _width + x;
+        for (int dx = dx0; dx < dx1; dx++) {
+            const int cov = coverage[dx];
+            if (cov == 0)
+                continue;
             if (cov == 15)
-                drawPixel(x + dx, y + dy, _textColor);
-            else if (cov > 0)
-                blendPixel(x + dx, y + dy, _textColor, cov * 17);
+                dst[dx] = _textColor;
+            else if (dst[dx] == 0)
+                dst[dx] = onBlack[cov];
+            else
+                blend(&dst[dx], _textColor, cov * 17);
         }
     }
 }
@@ -294,16 +333,24 @@ void Sprite::flush(Display *display)
 {
 #ifndef S3DASH_HOST_TEST
     if (display && _buffer)
-        display->drawFrame(_buffer, _width, _height);
+        display->drawFrame(_buffer);
 #else
     (void)display;
 #endif
 }
 
-void Sprite::drawVectorGlyph(const fonts::VectorGlyph &vg, int x, int y, float scale, uint16_t color)
+namespace {
+
+// Rasterized coverage (0-16) of a vector glyph, relative to its cell.
+struct GlyphMask {
+    const void *points = nullptr;
+    float scale = 0;
+    int left = 0, top = 0, width = 0, height = 0;
+    std::vector<uint8_t> coverage;
+};
+
+GlyphMask rasterizeVectorGlyph(const fonts::VectorGlyph &vg, float scale)
 {
-    if (!vg.points || vg.polyCount == 0 || scale <= 0)
-        return;
     // Ink bounds in cell coords, from the polygon points.
     float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
     int total = 0;
@@ -316,15 +363,23 @@ void Sprite::drawVectorGlyph(const fonts::VectorGlyph &vg, int x, int y, float s
         if (py < minY) minY = py;
         if (py > maxY) maxY = py;
     }
-    const int ox0 = x + (int)floorf(minX * scale), ox1 = x + (int)ceilf(maxX * scale);
-    const int oy0 = y + (int)floorf(minY * scale), oy1 = y + (int)ceilf(maxY * scale);
+    const int ox0 = (int)floorf(minX * scale), ox1 = (int)ceilf(maxX * scale);
+    const int oy0 = (int)floorf(minY * scale), oy1 = (int)ceilf(maxY * scale);
+    GlyphMask mask;
+    mask.points = vg.points;
+    mask.scale = scale;
+    mask.left = ox0;
+    mask.top = oy0;
+    mask.width = ox1 - ox0;
+    mask.height = oy1 - oy0;
+    mask.coverage.reserve(mask.width * mask.height);
     for (int oy = oy0; oy < oy1; oy++) {
         for (int ox = ox0; ox < ox1; ox++) {
             int insideCount = 0;
             for (int sy = 0; sy < 4; sy++) {
                 for (int sx = 0; sx < 4; sx++) {
-                    const float qx = ((ox - x) + (sx + 0.5f) / 4.0f) / scale;
-                    const float qy = ((oy - y) + (sy + 0.5f) / 4.0f) / scale;
+                    const float qx = (ox + (sx + 0.5f) / 4.0f) / scale;
+                    const float qy = (oy + (sy + 0.5f) / 4.0f) / scale;
                     bool inside = false;
                     int ofs = 0;
                     for (int p = 0; p < vg.polyCount; p++) {
@@ -346,8 +401,33 @@ void Sprite::drawVectorGlyph(const fonts::VectorGlyph &vg, int x, int y, float s
                         insideCount++;
                 }
             }
-            if (insideCount > 0)
-                blendPixel(ox, oy, color, insideCount * 255 / 16);
+            mask.coverage.push_back((uint8_t)insideCount);
         }
     }
+    return mask;
+}
+
+} // namespace
+
+// Testing 16 points per pixel against the whole outline is far too slow
+// to repeat every frame, so each glyph is rasterized once per size.
+void Sprite::drawVectorGlyph(const fonts::VectorGlyph &vg, int x, int y, float scale, uint16_t color)
+{
+    if (!vg.points || vg.polyCount == 0 || scale <= 0)
+        return;
+    static std::vector<GlyphMask> masks; // only the LCD task draws
+    auto mask = std::find_if(masks.begin(), masks.end(), [&](const GlyphMask &m) {
+        return m.points == vg.points && m.scale == scale;
+    });
+    if (mask == masks.end()) {
+        if (masks.size() >= 16) // the dash uses a handful; stay bounded
+            masks.clear();
+        masks.push_back(rasterizeVectorGlyph(vg, scale));
+        mask = masks.end() - 1;
+    }
+    const uint8_t *cov = mask->coverage.data();
+    for (int row = 0; row < mask->height; row++)
+        for (int col = 0; col < mask->width; col++, cov++)
+            if (*cov)
+                blendPixel(x + mask->left + col, y + mask->top + row, color, *cov * 255 / 16);
 }

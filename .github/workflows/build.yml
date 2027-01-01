@@ -19,24 +19,28 @@ jobs:
       matrix:
         include:
           - name: ble
-            fragment: sdkconfig.defaults.ble
+            fragments: sdkconfig.defaults.ble
           - name: mock
-            fragment: sdkconfig.defaults.mock
+            fragments: sdkconfig.defaults.mock
           - name: twai
-            fragment: sdkconfig.defaults.twai
+            fragments: sdkconfig.defaults.twai
+          - name: amoled-ble
+            fragments: sdkconfig.defaults.amoled sdkconfig.defaults.ble
+          - name: amoled-mock
+            fragments: sdkconfig.defaults.amoled sdkconfig.defaults.mock
+          - name: amoled-twai
+            fragments: sdkconfig.defaults.amoled sdkconfig.defaults.twai
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      # Select the data source by appending the config fragment to
-      # sdkconfig.defaults (the fragment travels via env, not direct
-      # interpolation into the run line).
-      - name: Select data source
+      # Select the board and data source by appending config fragments
+      # to sdkconfig.defaults (they travel via env, not direct
+      # interpolation into the run line; unquoted to split the list).
+      - name: Select board and data source
         env:
-          FRAGMENT: ${{ matrix.fragment }}
-        run: cat "$FRAGMENT" >> sdkconfig.defaults
+          FRAGMENTS: ${{ matrix.fragments }}
+        run: cat $FRAGMENTS >> sdkconfig.defaults
       - uses: espressif/esp-idf-ci-action@e6f5c74232b1ccd4c97ed641f1e48553853f1fd5 # v1.2.0
         with:
-          # esp_lcd_axs15231b ^2.1.0 needs ESP-IDF >= 5.3 (see
-          # main/idf_component.yml).
           esp_idf_version: release-v5.3
           target: esp32s3
           path: .

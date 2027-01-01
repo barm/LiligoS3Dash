@@ -1,5 +1,20 @@
 menu "S3Dash"
 
+choice S3DASH_BOARD
+    prompt "Board"
+    default S3DASH_BOARD_LONG
+    help
+        Which LilyGO board the firmware runs on: picks the panel
+        driver settings, pins, resolution and dash layout.
+
+    config S3DASH_BOARD_LONG
+        bool "T-Display-S3 Long (640x180 LCD, AXS15231B)"
+
+    config S3DASH_BOARD_AMOLED_191
+        bool "T-Display-S3 AMOLED 1.91 inch (536x240, RM67162)"
+
+endchoice
+
 choice S3DASH_DATA_SOURCE
     prompt "Dash data source"
     default S3DASH_DATA_SOURCE_BLE

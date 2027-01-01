@@ -1,6 +1,3 @@
-## Managed components for S3Dash (ESP-IDF component manager).
+## ESP-IDF version S3Dash is built with (component manager manifest).
 dependencies:
-  idf: ">=5.3" # floor set by esp_lcd_axs15231b 2.1.x
-  # Native ESP-IDF driver for the T-Display-S3 Long's AXS15231B
-  # QSPI AMOLED panel. Replaces LovyanGFX.
-  espressif/esp_lcd_axs15231b: "^2.1.0"
+  idf: ">=5.3"

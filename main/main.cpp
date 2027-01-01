@@ -17,6 +17,7 @@
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 
 #include "color.h"
 #include "dash_data.h"
@@ -90,8 +91,7 @@ extern "C" void app_main(void)
     }
     // NOTE: the T-Display-S3 build drove GPIO15 high as a display power
     // enable. On the T-Display-S3 Long GPIO15 is the touch/PMU I2C SDA
-    // line -- do not touch it. Panel power on the Long comes from its
-    // SY6970 PMU; see the TODO in Display::init() (display.cpp).
+    // line -- do not touch it.
 
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND)
@@ -108,7 +108,7 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(display.init());
     display.setBrightness(kDefaultBrightness);
 
-    // Framebuffer lives in PSRAM (640x180x2 = 225 KB, too big to be
+    // Framebuffer lives in PSRAM (about 250 KB, too big to be
     // casual about internal SRAM).
     uint16_t *framebuffer = (uint16_t *)heap_caps_malloc(
         LCD_H_RES * LCD_V_RES * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -156,9 +156,18 @@ dash_data_t dash_data;
 void vTask_LCD(void *pvParameters)
 {
 
+    // Kept across frames: the gauges' smoothing filters live in the view.
+    static DashView view(&sprite);
+    TickType_t lastWake = xTaskGetTickCount();
     while (true)
     {
-        vTaskDelay(10/portTICK_PERIOD_MS);
+        // At most ~60 fps; when a frame runs over, still yield one tick.
+        if (xTaskDelayUntil(&lastWake, pdMS_TO_TICKS(16)) == pdFALSE)
+        {
+            vTaskDelay(1);
+            lastWake = xTaskGetTickCount();
+        }
+        const int64_t t0 = esp_timer_get_time();
         // Freshness watchdog: covers the silent-stop cases the BLE
         // disconnect callback cannot (TWAI bus-off, dead transceiver,
         // a producer task wedged). decode_can_frame stamps every
@@ -172,20 +181,33 @@ void vTask_LCD(void *pvParameters)
         if (!is_connected)
         {
             ConnectingView(&sprite).render();
+            view.invalidate();
         }
         else
         {
             // The dash view is the only run view (display_mode_of()
             // can only yield DASH_MOUNT; the mode half of the packed
             // word remains for NVS format compatibility).
-            DashView view(&sprite);
             view.setOilP(oilp);
             view.setInvertColor(invert_color);
             view.render(&dash_data);
         }
         persist_display_mode_if_changed();
         // Full-frame flush; blocks until the panel IO queue has taken it.
+        const int64_t t1 = esp_timer_get_time();
         sprite.flush(&display);
+#if CONFIG_S3DASH_DATA_SOURCE_MOCK // bench builds report the frame rate
+        static int64_t since = t0, drawUs = 0, sendUs = 0;
+        static int frames = 0;
+        const int64_t t2 = esp_timer_get_time();
+        drawUs += t1 - t0; sendUs += t2 - t1; frames++;
+        if (t2 - since >= 10000000) {
+            ESP_LOGI("FPS", "%.1f fps, draw %.1f ms, send %.1f ms", frames * 1e6 / (t2 - since), drawUs / 1000.0 / frames, sendUs / 1000.0 / frames);
+            since = t2; drawUs = sendUs = 0; frames = 0;
+        }
+#else
+        (void)t0; (void)t1;
+#endif
     }
 }
 
@@ -198,9 +220,15 @@ void vTask_DataMock(void *pvParameter)
     DriveSim sim(100);
     drive_sim_output_t out;
     is_connected = true;
+    // 60 updates a second: the tick is 1 ms, so step by the time that
+    // has really passed instead of a fixed 16.67.
+    TickType_t lastWake = xTaskGetTickCount();
+    uint32_t step = 0;
     while (1)
     {
-        sim.tick(100, &out);
+        const int dtMs = step++ % 3 == 2 ? 16 : 17; // 17 + 17 + 16 = 50 ms
+        vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(dtMs));
+        sim.tick(dtMs, &out);
         DashData::note_frame_received(); // the sim never goes stale
         dash_data_share.rpm = out.rpm;
         dash_data_share.oil_pressure0 = out.oil_pressure0;
@@ -210,7 +238,6 @@ void vTask_DataMock(void *pvParameter)
         dash_data_share.throttle_per = out.throttle_per;
         dash_data_share.brake_per = out.brake_per;
         dash_data_share.steering = out.steering;
-        vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
 
