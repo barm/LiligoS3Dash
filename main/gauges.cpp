@@ -128,14 +128,16 @@ void draw_glyph(Sprite *sprite, Glyph g, int x, int y, int size, uint16_t color)
         // spanning the full glyph width below the bulb.
         for (int row = 0; row < 2; row++) {
             const float wy = 31 + row * 6;
-            int prevX = 0, prevY = 0;
-            for (int i = 0; i <= 7; i++) {
-                const int xx = (int)lroundf(px(i * 6));
-                const int yy = (int)lroundf(py(wy - (i % 2 ? 4 : 0)));
-                if (i > 0)
-                    sprite->drawLine(prevX, prevY, xx, yy, color);
-                prevX = xx;
-                prevY = yy;
+            for (int t = 0; t < 2; t++) { // 2px thick, like the vial
+                int prevX = 0, prevY = 0;
+                for (int i = 0; i <= 7; i++) {
+                    const int xx = (int)lroundf(px(i * 6));
+                    const int yy = (int)lroundf(py(wy - (i % 2 ? 4 : 0))) + t;
+                    if (i > 0)
+                        sprite->drawLine(prevX, prevY, xx, yy, color);
+                    prevX = xx;
+                    prevY = yy;
+                }
             }
         }
         iconPart(sprite, kFaTemp, px(14), py(0), 38 * s, 1.0f, color);
