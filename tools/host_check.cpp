@@ -103,8 +103,8 @@ int main()
     sprite.drawString("OFFSCREEN", -500, -500);
     sprite.setFont(&fonts::RobotoBold48);
     sprite.setTextSize(2);
-    sprite.drawRightNumber(-450, 638, 23);
-    sprite.drawRightNumber(7350, 248, 23);
+    sprite.drawRightString("-450", 638, 23);
+    sprite.drawRightString("7350", 248, 23);
     CHECK(countLit(fb) > 800, "text rendering lit too few pixels: %ld", countLit(fb));
 
     // --- views with plausible data ---

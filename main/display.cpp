@@ -29,7 +29,10 @@ constexpr uint8_t kCmdColumnAddr = 0x2A;
 constexpr uint8_t kCmdRowAddr = 0x2B;
 constexpr uint8_t kCmdMemWrite = 0x2C;
 constexpr uint8_t kCmdMemWriteContinue = 0x3C;
-#if PIN_LCD_BL < 0
+#if PIN_LCD_BL >= 0
+constexpr ledc_timer_bit_t kBacklightResolution = LEDC_TIMER_13_BIT;
+constexpr uint32_t kBacklightHz = 5000;
+#else
 constexpr uint8_t kCmdBrightness = 0x51;
 #endif
 
@@ -199,20 +202,20 @@ esp_err_t Display::init()
 
 #if PIN_LCD_BL >= 0
     const ledc_timer_config_t ledc_timer = {
-        .speed_mode = LEDC_MODE,
-        .duty_resolution = LEDC_DUTY_RES,
-        .timer_num = LEDC_TIMER,
-        .freq_hz = LEDC_FREQUENCY,
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .duty_resolution = kBacklightResolution,
+        .timer_num = LEDC_TIMER_0,
+        .freq_hz = kBacklightHz,
         .clk_cfg = LEDC_AUTO_CLK,
         .deconfigure = false,
     };
     ESP_RETURN_ON_ERROR(ledc_timer_config(&ledc_timer), TAG, "LEDC timer config failed");
     const ledc_channel_config_t ledc_channel = {
         .gpio_num = PIN_LCD_BL,
-        .speed_mode = LEDC_MODE,
-        .channel = LEDC_CHANNEL,
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .channel = LEDC_CHANNEL_0,
         .intr_type = LEDC_INTR_DISABLE,
-        .timer_sel = LEDC_TIMER,
+        .timer_sel = LEDC_TIMER_0,
         .duty = 0,
         .hpoint = 0,
         .flags = { .output_invert = 0 },
@@ -228,11 +231,11 @@ esp_err_t Display::init()
 void Display::setBrightness(uint8_t brightness)
 {
 #if PIN_LCD_BL >= 0
-    const uint32_t max_duty = (1 << 13) - 1; // LEDC_TIMER_13_BIT
+    const uint32_t max_duty = (1 << kBacklightResolution) - 1;
     uint32_t duty = (uint32_t)brightness * max_duty / 255;
-    esp_err_t err = ledc_set_duty(LEDC_MODE, LEDC_CHANNEL, duty);
+    esp_err_t err = ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
     if (err == ESP_OK)
-        err = ledc_update_duty(LEDC_MODE, LEDC_CHANNEL);
+        err = ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 #else
     const esp_err_t err = command(kCmdBrightness, &brightness, 1);
 #endif

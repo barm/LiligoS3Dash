@@ -29,8 +29,6 @@ static constexpr int kDashRowGap = 10;
 static constexpr int kDashLabelSize = 24;
 #endif
 
-#define UI_SAFE_ZONE_MARGIN 2
-
 #ifndef S3DASH_HOST_TEST
 
 #include "driver/spi_master.h"

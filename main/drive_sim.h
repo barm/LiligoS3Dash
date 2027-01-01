@@ -7,7 +7,7 @@
 // dash data -- "simulate driving around", not static numbers:
 //   cold start at fast idle with coolant/oil temps climbing over minutes,
 //   pull away, acceleration runs through the gears to near redline
-//   (through every DashData::calcRpmLevel shift band), lift + brake
+//   (through every shift band), lift + brake
 //   spike + steering sweep into corners, throttle blips on downshifts,
 //   cruise phases, an occasional stop, then it loops with variation.
 //
@@ -33,27 +33,6 @@ class DriveSim
 {
 public:
     explicit DriveSim(uint32_t seed = 100) : _rng(seed ? seed : 1) {}
-
-    void reset()
-    {
-        _phase = Phase::WARMUP_IDLE;
-        _phaseMs = 0;
-        _totalMs = 0;
-        _gear = 1;
-        _rpm = 1150;
-        _throttle = 0;
-        _brake = 0;
-        _steering = 0;
-        _ect = 68;      // cold garage, deg F
-        _oilTemp = 72;
-        _oilP = 42;     // cold oil, fast idle: healthy pressure
-        _cornerDir = 1;
-        _cornerTarget = 0;
-        _cornerCount = 0;
-        _blipMs = 0;
-        _cruiseRpm = 3400;
-        _phaseDurMs = 22000;
-    }
 
     // Advance the simulation by dt_ms and write the new outputs.
     void tick(int dt_ms, drive_sim_output_t *out)

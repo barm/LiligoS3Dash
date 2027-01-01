@@ -11,6 +11,7 @@ namespace {
 // suit each board (kDashLabelSize, display.h).
 constexpr float kLabelScale = kDashLabelSize / 48.0f;
 constexpr int kLabelHeight = kDashLabelSize + 2;
+constexpr int kLabelInkCenter = kDashLabelSize * 23 / 48; // the font's capitals: ink rows 9-37
 constexpr int kBoxPad = 4;
 constexpr int kGlyphSize = kDashLabelSize;
 constexpr int kGlyphGap = 8;
@@ -122,12 +123,6 @@ int metric_value(Metric metric, const dash_data_t &data, OilPressureMode oilMode
 // antialiasing survives to label size. The steering wheel is drawn
 // procedurally: Font Awesome's is Pro-only, and a supercar wheel is
 // three spokes.
-namespace {
-
-constexpr int kLabelInkCenter = kDashLabelSize * 23 / 48; // RobotoBold48 caps: ink rows 9-37
-
-} // namespace
-
 void draw_glyph(Sprite *sprite, Glyph g, int x, int y, int size, uint16_t color)
 {
     if (g == Glyph::None)

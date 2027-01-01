@@ -49,26 +49,10 @@ static constexpr uint8_t kDefaultBrightness = 255; // 0-255
 
 #endif
 
-// ---- Backlight LEDC (display.cpp, Long only) ----
-#define LEDC_TIMER      LEDC_TIMER_0
-#define LEDC_MODE       LEDC_LOW_SPEED_MODE
-#define LEDC_CHANNEL    LEDC_CHANNEL_0
-#define LEDC_DUTY_RES   LEDC_TIMER_13_BIT
-#define LEDC_FREQUENCY  5000
-
 // ---- Buttons ----
 // BOOT button on both boards. Toggles the oil-pressure sensor selection,
 // exactly as GPIO0 did on the original T-Display-S3 build.
 #define PIN_BUTTON_OILP 0
-// Display-mode toggle button. On the T-Display-S3 this was wired to
-// GPIO14, which is QSPI D3 on the Long and must NOT be used. Wire the
-// external mode button to this expansion-header IO instead. (On the
-// AMOLED GPIO48 is QSPI D2, so there is no mode button there.)
-#if CONFIG_S3DASH_BOARD_AMOLED_191
-#define PIN_BUTTON_MODE (-1)
-#else
-#define PIN_BUTTON_MODE 48
-#endif
 
 // ---- CAN breakout board (wired mode) ----
 // The breakout's CAN transceiver TX/RX pads land on the Long's TX/RX

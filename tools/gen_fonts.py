@@ -2,8 +2,8 @@
 """Generate bitmap font headers for the S3Dash Sprite canvas from Roboto.
 
 Produces main/fonts_roboto.h with the Roboto fonts the dash uses
-(Roboto18 / RobotoBold18 labels, Roboto12 small text, RobotoBold48
-values, RobotoBold148 hero value) in the gfx_font_t format defined by
+(Roboto18 for the Connecting screen, RobotoBold48 labels,
+RobotoBold148 values) in the gfx_font_t format defined by
 sprite.h, plus the Font Awesome icon set. Roboto's digits are tabular
 (uniform advance), so numeric readouts do not jitter as they change.
 
@@ -26,11 +26,10 @@ from PIL import Image, ImageDraw, ImageFont
 FIRST, LAST = 32, 126  # printable ASCII
 
 # PIL point sizes chosen so ascent+descent lands on the cell heights
-# the layout expects (~19px labels, ~14px small, 48px values).
+# the layout expects. Labels and the smaller values are drawn scaled
+# down, which stays smooth; enlarging a font does not.
 FONTS = [
     ("Roboto18", 16, "Roboto_400Regular.ttf"),
-    ("RobotoBold18", 16, "Roboto_700Bold.ttf"),
-    ("Roboto12", 11, "Roboto_400Regular.ttf"),
     ("RobotoBold48", 40, "Roboto_700Bold.ttf"),
     # Hero value (OILP): 126pt -> 148px cell, so the number fills
     # the height of its metric box under the label.

@@ -1,7 +1,5 @@
 // Button input, display-mode persistence and the alarm tick timer.
-// See input.h for the design notes. Moved out of main.cpp (then S3Dash.cpp) unchanged
-// in behavior (the NVS packing, ISR flow and alarm predicate are the
-// ones the monolith had).
+// See input.h for the design notes.
 
 #include "input.h"
 
@@ -95,9 +93,7 @@ void persist_display_mode_if_changed()
 }
 
 // ---------------------------------------------------------------------
-// Button GPIO and the oil-pressure-cycling ISR. (The display mode is
-// fixed at DASH_MOUNT -- the dash view is the only view -- so the
-// former display-mode button on PIN_BUTTON_MODE is not configured.)
+// Button GPIO and the oil-pressure-cycling ISR.
 
 static void IRAM_ATTR gpio_interrupt_handler(void *args)
 {

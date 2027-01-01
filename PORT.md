@@ -892,3 +892,9 @@ repaint only when their value changes, and the build optimizes for speed.
 
 `DashView` now lives across frames, so the steering gauge's smoothing
 filter takes effect; before, it was rebuilt every frame and did nothing.
+
+Clean-up after the bring-up: removed the canvas functions, fonts and
+constants nothing used, and the unconfigured mode-button pin described
+above. Rendered frames are identical before and after on both layouts.
+`ble_client.cpp` was left alone on purpose: it is known to work with a
+real CANMIM board.

@@ -36,13 +36,6 @@ public:
         return (int)(sum / count);
     }
 
-    void reset()
-    {
-        count = 0;
-        head = 0;
-        sum = 0;
-    }
-
 private:
     int buf[kMaxWindow] = {};
     int window;
