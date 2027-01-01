@@ -3,12 +3,11 @@
 
 #include "color.h"
 #include "dash_data.h"
-#include "DisplayModeView.h"
 #include "lcd.h"
 #include "metric.h"
 #include "sprite.h"
 
-class SteeringWheelMountedView: public DisplayModeView 
+class SteeringWheelMountedView
 {
 private:
     Sprite *sprite;
@@ -23,8 +22,6 @@ public:
     SteeringWheelMountedView(Sprite *renderOn);
 
     void render(dash_data_t *dash_data);
-
-    void setInvertColor(bool invert);
 };
 
 #endif

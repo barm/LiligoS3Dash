@@ -1,0 +1,3 @@
+# CI/local config fragment: driving-simulation mock data source.
+# Appended to sdkconfig.defaults by the build workflow.
+CONFIG_S3DASH_DATA_SOURCE_MOCK=y

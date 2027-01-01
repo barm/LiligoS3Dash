@@ -17,13 +17,8 @@
 
 static const char *TAG = "DISPLAY";
 
-// Backlight LEDC (adapted from the original S3Dash.cpp defines, which
-// drove GPIO38 on the T-Display-S3; the Long's backlight is GPIO1).
-#define LEDC_TIMER      LEDC_TIMER_0
-#define LEDC_MODE       LEDC_LOW_SPEED_MODE
-#define LEDC_CHANNEL    LEDC_CHANNEL_0
-#define LEDC_DUTY_RES   LEDC_TIMER_13_BIT
-#define LEDC_FREQUENCY  5000
+// Backlight LEDC configuration lives in board.h (the original
+// T-Display-S3 build drove GPIO38; the Long's backlight is GPIO1).
 
 esp_err_t Display::init()
 {
@@ -101,7 +96,7 @@ esp_err_t Display::init()
         .flags = { .output_invert = 0 },
     };
     ESP_RETURN_ON_ERROR(ledc_channel_config(&ledc_channel), TAG, "LEDC channel config failed");
-    setBrightness(255);
+    setBrightness(kDefaultBrightness);
 
     ESP_LOGI(TAG, "Display ready: %dx%d landscape (native %dx%d)",
              LCD_H_RES, LCD_V_RES, LCD_NATIVE_H_RES, LCD_NATIVE_V_RES);

@@ -30,6 +30,17 @@ choice S3DASH_DATA_SOURCE
 
 endchoice
 
+config S3DASH_DATA_STALE_TIMEOUT_MS
+    int "Data staleness timeout in ms"
+    default 2000
+    range 250 10000
+    help
+        If no CAN frame has been decoded for this long, the dash
+        drops back to the Connecting screen instead of rendering
+        stale data. Applies to every data source (for BLE it backs
+        up the disconnect callback; for TWAI it is the only signal
+        that the bus went silent).
+
 config S3DASH_TWAI_BITRATE_KBPS
     int "TWAI (wired CAN) bitrate in kbit/s"
     default 500

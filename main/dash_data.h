@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 
 typedef struct {
     int rpm;
@@ -17,7 +18,7 @@ typedef struct {
 
 // Shared dash data and its concurrency pattern (there is deliberately
 // no mutex anywhere in this project):
-//   * dash_data_share (S3Dash.cpp) is the single shared instance, of
+//   * dash_data_share (dash_data.cpp) is the single shared instance, of
 //     this all-atomic type. Producers (BLE notify callback, TWAI task,
 //     mock task -- exactly one is compiled in per build) store fields
 //     individually; a frame's fields are not updated atomically as a
@@ -36,6 +37,29 @@ typedef struct {
     std::atomic<int> brake_per;
     std::atomic<int> steering;
 } dash_data_atomic_t;
+
+// The single shared instance and the link flag, defined in
+// dash_data.cpp. is_connected means "frames are arriving": producers
+// set it (decode_can_frame on every frame, the mock task at start),
+// the BLE disconnect callback clears it, and the freshness watchdog in
+// the LCD task clears it when frames stop (see data_fresh below).
+extern dash_data_atomic_t dash_data_share;
+extern std::atomic<bool> is_connected;
+
+// CAN IDs streamed by the CANMIM board (and expected on the wired
+// bus). The BLE filter setup in ble_client.cpp programs the CANMIM to
+// forward exactly these.
+static constexpr uint32_t kCanIdRpmThrottle = 0x40;
+static constexpr uint32_t kCanIdSteering = 0x138;
+static constexpr uint32_t kCanIdBrake = 0x139;
+static constexpr uint32_t kCanIdTemps = 0x345;
+static constexpr uint32_t kCanIdOilPressure = 0x662;
+
+// Shared CAN frame decode, used by both the BLE notification callback
+// and the TWAI receive task. payload points at the frame data bytes
+// (decoders read at most the first 6). Defined in dash_data.cpp; also
+// stamps the freshness watchdog and sets is_connected.
+void decode_can_frame(uint32_t can_id, const uint8_t *payload);
 
 namespace DashData { 
     enum RpmLevel { NONE, ONE, TWO, THREE, FOUR, FIVE, SIX, SHIFT, OVERREV };
@@ -68,6 +92,28 @@ namespace DashData {
     }
 
     RpmLevel calcRpmLevel(int rpm);
+
+    // Data-freshness watchdog. note_frame_received() stamps the
+    // arrival time of the latest decoded frame (decode_can_frame and
+    // the mock task call it); data_fresh() reports whether the last
+    // stamp is within timeout_ms. This is what lets the dash fall back
+    // to the Connecting screen when a source silently stops (e.g. a
+    // TWAI bus-off has no disconnect event to clear is_connected).
+    void note_frame_received();
+    bool data_fresh(uint32_t timeout_ms);
+
+    // Pure freshness predicate behind data_fresh(); unsigned
+    // subtraction makes it correct across millisecond-clock wraparound.
+    inline bool frame_fresh(uint32_t last_ms, uint32_t now_ms, uint32_t timeout_ms)
+    {
+        return static_cast<uint32_t>(now_ms - last_ms) <= timeout_ms;
+    }
+
+#ifdef S3DASH_HOST_TEST
+    // Host builds run the watchdog on a manual clock so
+    // tools/host_check.cpp can advance time deterministically.
+    void set_host_time_ms(uint32_t now_ms);
+#endif
 }
 
 inline uint32_t bitsToUIntLe(const uint8_t *payload, uint32_t bitOffset, uint32_t bitLength) {

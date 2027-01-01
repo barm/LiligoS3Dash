@@ -350,9 +350,184 @@ A **fake CANMIM BLE peripheral** on a second ESP32: a GATT server
 advertising service **0x1FF8** with notify characteristics **0x0001**
 (CAN main) and **0x0002** (filter). Each notification is a 4-byte
 little-endian CAN ID followed by the 8-byte payload, encoded exactly
-as `decode_can_frame()` in `main/S3Dash.cpp` expects (0x40: RPM at
+as `decode_can_frame()` in `main/dash_data.cpp` expects (0x40: RPM at
 bits 16–29 + throttle byte 4; 0x138: steering; 0x139: brake; 0x345:
 oil/coolant temps; 0x662: oil pressures). Scripting accel runs,
 cornering and an oil-pressure alarm from the fake peripheral exercises
 the BLE path end-to-end on the bench — and the same frame script can
 later drive the TWAI path through a CAN transceiver.
+
+## Maintainer pass (Dec 31, 2026, after the refactor push)
+
+The "Remaining recommendations" above, plus the rest of the
+maintainer list Brian approved, done as one package. Host check green
+after every step; the sim summary is unchanged (maxRpm=7347
+maxBrake=94 maxSteer=709 gears=5 ect=196F oil=201F).
+
+### 1. CI build — `.github/workflows/build.yml` (new)
+
+- A matrix job builds all three data-source configurations with
+  `espressif/esp-idf-ci-action` on ESP-IDF `release-v5.3` (the
+  component floor), target esp32s3. The configuration is selected by
+  appending one of the new `sdkconfig.defaults.{ble,mock,twai}`
+  fragments to `sdkconfig.defaults` (the base file sets no
+  data-source option, so the appended choice is unambiguous).
+- A second job runs the font-freshness check and the host check.
+- Brian's Actions rules applied: every action pinned to a full commit
+  SHA (checkout v4.2.2 `11bd7190…`, esp-idf-ci-action v1.2.0
+  `e6f5c74…`), top-level `permissions: contents: read`, triggers are
+  push + pull_request only, and the matrix fragment reaches the run
+  step through an env var rather than direct interpolation.
+- **Not yet run** — the first execution happens on the next push. If
+  the IDF job goes red, it will be on real compile errors in the
+  firmware-only files (see the standing caveat at the end).
+
+### 2. Data-freshness watchdog (the one approved behavior change)
+
+- `decode_can_frame()` now stamps every frame
+  (`DashData::note_frame_received()`); the LCD task clears
+  `is_connected` when the stamp is older than
+  `CONFIG_S3DASH_DATA_STALE_TIMEOUT_MS` (new Kconfig, default
+  2000 ms, range 250–10000). TWAI bus silence / a wedged producer now
+  drops the dash to the Connecting screen just like a BLE drop does;
+  the BLE disconnect callback is unchanged (now a redundant fast path
+  for BLE). The mock stamps every tick, so it never goes stale.
+- The predicate is a pure, wraparound-safe helper
+  (`DashData::frame_fresh`) in dash_data.h; host builds run the
+  watchdog on a manual clock (`DashData::set_host_time_ms`), and the
+  host check asserts the boundary and wraparound cases.
+
+### 3. Decode moved to dash_data + golden frames
+
+- `decode_can_frame()` and the `kCanId*` constants moved from
+  S3Dash.cpp to `dash_data.cpp`/`dash_data.h`; `dash_data_share` and
+  `is_connected` moved with them (declared extern in the header).
+  BLE notify, the TWAI task and the host check now share the one
+  implementation.
+- The host check pins one golden frame per ID (0x40 RPM/throttle,
+  0x138 steering, 0x139 brake, 0x345 temps, 0x662 oil pressures) with
+  expectations derived from the decode math. Three derivations worth
+  flagging — **observed, not changed**:
+  - **0x139 brake** scales the byte by 128/100, so a payload byte of
+    79+ decodes above 100% (clamped later by `DashData::clamp`). If
+    the CANMIM brake byte is a plain 0–100 percent, this overstates
+    braking by 28%; if it is 0–78 counts, the scaling is right. Needs
+    a real-frame capture to decide.
+  - **0x662 oil pressure** divides the raw value by 10 with integer
+    truncation — 61.9 psi displays as 61. Probably fine at dash
+    glanceability, but it is a silent tenth-psi loss.
+  - **Unknown CAN IDs** still set `is_connected` (decode marks the
+    link up before the switch). Pinned by a host-check assertion as
+    current behavior; arguably only known IDs should count as "data
+    arriving" for the watchdog.
+
+### 4. ble.cpp → CanmimClient (`main/ble_client.h/.cpp`, ble.h deleted)
+
+- A `CanmimClient` singleton class owns the BleLinkState machine, the
+  connection handles, the CAN filter table and the notify/disconnect
+  callbacks. The free functions S3Dash.cpp already called
+  (`ble_init`, `set_ble_notify_callback`,
+  `set_ble_disconnect_callback`) remain as thin wrappers.
+- Deleted sample scaffolding: `gl_profile_tab` and the profile-loop
+  dispatcher, `PROFILE_NUM`/`PROFILE_A_APP_ID`/`INVALID_HANDLE`
+  (now named constants or a literal 0), `GATTC_DEMO` (log tag is now
+  `CANMIM`), and the ESP_GATTS_DEMO comments. The two long cases
+  (SEARCH_CMPL, REG_FOR_NOTIFY) became named member functions.
+- Wire behavior preserved exactly: same scan params, `ECAN_XXXX` name
+  match, UUIDs, filter bytes and write order, MTU request after
+  connect, local MTU 128, reconnect scanning on disconnect — and the
+  `param->cfg_mtu.conn_id` union quirk in DIS_SRVC_CMPL, now with a
+  comment saying it is deliberate. One log-only delta: the duplicated,
+  mislabeled error re-check after the CCCD write in REG_FOR_NOTIFY
+  (it re-logged an already-reported descriptor-lookup failure under
+  the write API's name) was dropped; the failure is still logged once,
+  correctly labeled, at the lookup.
+- This file still cannot be compiler-checked on this VM — it was
+  ported call-for-call from the working version and re-read in full,
+  but the CI build (item 1) is its first real compile.
+
+### 5. S3Dash.cpp split
+
+- **`main/board.h`** (new): every pin (LCD QSPI, buttons, TWAI,
+  buzzer TODO), the backlight LEDC configuration (out of display.cpp),
+  `kDefaultBrightness`, and `twai_timing_for_kbps()` (the timing table
+  that lived in app_main). lcd.h keeps only display geometry and the
+  Display class, and includes board.h.
+- **`main/input.h/.cpp`** (new): the button ISR, GPIO/glitch-filter
+  setup, the mode pack/unpack/cycle helpers, `atomic_display_mode` /
+  `invert_color`, NVS restore + persist (`persist_display_mode_if_changed()`
+  replaces the flag check the LCD task used to inline), and
+  `start_tick_timer()` with the oil-pressure alarm predicate. The NVS
+  packing format is untouched (documented in input.h).
+- S3Dash.cpp keeps app_main, the LCD task, the two producer tasks,
+  print_mcu_info and the BLE callbacks — 476 → ~300 lines.
+
+### 6. ESP_ERROR_CHECK policy — audited, no changes needed
+
+Every ESP_ERROR_CHECK / ESP_RETURN_ON_ERROR site is on an init path,
+where fail-hard is the policy:
+
+- app_main: `nvs_flash_erase`, `nvs_flash_init` result,
+  `display.init()`, `twai_driver_install`, `twai_start`.
+- input.cpp `configure_button_inputs` helpers: `gpio_config`,
+  `gpio_new_pin_glitch_filter`, `gpio_glitch_filter_enable`,
+  `gpio_isr_handler_add`.
+- input.cpp `start_tick_timer`: `esp_timer_create`,
+  `esp_timer_start_periodic`.
+- display.cpp `Display::init`: all ten ESP_RETURN_ON_ERROR calls
+  (SPI bus, panel IO/driver/reset/init, swap_xy, mirror, disp on,
+  LEDC timer/channel).
+
+Runtime paths already log-and-continue, and were verified rather than
+assumed: NVS mode writes (`set_nvs_display_mode` checks every return
+and logs), the TWAI receive loop (`twai_receive` != ESP_OK →
+continue), `Display::setBrightness` (logs a warning), and every
+ble_client event handler (logs, no aborts). No site needed changing.
+
+### 7. Font freshness
+
+- `tools/gen_fonts.py` output verified byte-identical to the
+  checked-in `main/fonts_dejavu.h` in this environment (Pillow
+  10.2.0). The generator was already deterministic; no changes.
+- CI regenerates and `git diff --exit-code`s the header. The check
+  pins the distro `python3-pil` (Pillow 10.2.0 on the current runner
+  image); if a future image bumps Pillow/FreeType and rasterization
+  shifts, the fix is a regenerate commit — the workflow file says so
+  in a comment. Build-time generation was deliberately not adopted.
+
+### 8. Canvas slimming + DisplayModeView fold
+
+- Removed the genuinely dead `Sprite::buffer()/width()/height()`
+  accessors (no callers anywhere). Every other canvas method has at
+  least one caller in the views, the producers, or the host check, so
+  the rest of the API stays as-is. No pixel changes.
+- `views/DisplayModeView.h` deleted: nothing ever used the views
+  polymorphically — S3Dash constructs the concrete classes. Both
+  views dropped the base class, and
+  `SteeringWheelMountedView::setInvertColor` (a documented no-op that
+  existed only to satisfy the interface, with no callers) was removed
+  with it. `DashMountedView::setInvertColor` stays — the LCD task
+  calls it for the alarm flash.
+
+### 9. README + firmware version stamp
+
+- README.md rewritten for this fork: hardware, the three data
+  sources, build steps (IDF ≥ 5.3, component registry, no
+  submodules), the staleness behavior, and the host check. The old
+  upstream README (submodule instructions, Windows/COM-port flow) is
+  gone.
+- The top-level CMakeLists sets `PROJECT_VER` from
+  `git describe --tags --always --dirty` (fallback `"dev"` outside a
+  checkout), and app_main logs
+  `esp_app_get_description()->version` at boot as
+  "Firmware version: …". In a shallow CI checkout this resolves to the
+  abbreviated commit hash, which is enough to match a unit to a build.
+
+### Standing caveat (unchanged)
+
+There is still no ESP-IDF on this VM, so ble_client.cpp, input.cpp,
+S3Dash.cpp, display.cpp and dash_data.cpp's firmware path have been
+review-checked and host-checked (the host build compiles dash_data.cpp
+fully) but never compiled by xtensa-esp32s3-gcc. The CI workflow in
+item 1 is the first real compile; expect its first run to be the
+moment any residual type errors surface.

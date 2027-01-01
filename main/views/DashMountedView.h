@@ -3,14 +3,13 @@
 
 #include "color.h"
 #include "dash_data.h"
-#include "DisplayModeView.h"
 #include "lcd.h"
 #include "sprite.h"
 
 enum class OilPressureMode { OILP_0, OILP_1 };
 enum class DisplayMode { DASH_MOUNT, STEERING_WHEEL_MOUNT };
 
-class DashMountedView: public DisplayModeView 
+class DashMountedView
 {
 private:
     bool invertedColor;

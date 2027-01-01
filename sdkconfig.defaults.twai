@@ -1,0 +1,4 @@
+# CI/local config fragment: wired TWAI data source.
+# Appended to sdkconfig.defaults by the build workflow.
+CONFIG_S3DASH_DATA_SOURCE_TWAI=y
+CONFIG_S3DASH_TWAI_BITRATE_KBPS=500

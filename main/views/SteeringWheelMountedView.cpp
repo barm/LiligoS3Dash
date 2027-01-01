@@ -128,10 +128,3 @@ void SteeringWheelMountedView::render(dash_data_t *dash_data)
     metric.value = dash_data->steering;
     MetricView(METRIC_START, y + METRIC_HEIGHT * 2, METRIC_WIDTH, &metric);
 }
-
-void SteeringWheelMountedView::setInvertColor(bool inverted) {
-    // This view has no inverted-color rendering (the oil-pressure alarm
-    // flash only exists in DashMountedView); the setter is required by
-    // the DisplayModeView interface and intentionally does nothing.
-    (void)inverted;
-}

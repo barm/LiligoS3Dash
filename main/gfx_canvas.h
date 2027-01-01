@@ -44,9 +44,6 @@ public:
     // Attach the framebuffer (RGB565, row-major, width*height pixels).
     // The buffer is owned by the caller (PSRAM in the firmware).
     void setBuffer(uint16_t *buffer, int width, int height);
-    uint16_t *buffer() { return _buffer; }
-    int width() const { return _width; }
-    int height() const { return _height; }
 
     void fillScreen(uint16_t color);
     void fillRect(int x, int y, int w, int h, uint16_t color);

@@ -203,6 +203,84 @@ int main()
         CHECK(ble_link_transition(S::kScanning, E::kConnected) == S::kScanning, "BLE: connected while scanning ignored");
     }
 
+    // --- CAN frame decode: golden frames (dash_data.cpp) ---
+    // Expectations are derived from the decode math itself; see PORT.md
+    // for the two that look suspicious (brake scaling, oil truncation).
+    {
+        auto reset_share = []() {
+            dash_data_share.rpm = -777;
+            dash_data_share.oil_pressure0 = -777;
+            dash_data_share.oil_pressure1 = -777;
+            dash_data_share.oil_temp = -777;
+            dash_data_share.engine_coolant_temp = -777;
+            dash_data_share.throttle_per = -777;
+            dash_data_share.brake_per = -777;
+            dash_data_share.steering = -777;
+            is_connected = false;
+        };
+
+        // 0x40: rpm = 14 bits at bit 16 -> 0x1964 = 6500; throttle byte 255 -> 100%.
+        const uint8_t f_rpm[8] = {0x00, 0x00, 0x64, 0x19, 0xFF, 0x00, 0x00, 0x00};
+        reset_share();
+        decode_can_frame(kCanIdRpmThrottle, f_rpm);
+        CHECK(dash_data_share.rpm == 6500, "0x40 rpm = %d, want 6500", (int)dash_data_share.rpm);
+        CHECK(dash_data_share.throttle_per == 100, "0x40 throttle = %d, want 100", (int)dash_data_share.throttle_per);
+        CHECK(is_connected, "decode should set is_connected");
+
+        // 0x138: steering = int16 LE at byte 2, /10 -> 0xEE6C = -4500 -> -450.
+        const uint8_t f_steer[8] = {0x00, 0x00, 0x6C, 0xEE, 0x00, 0x00, 0x00, 0x00};
+        reset_share();
+        decode_can_frame(kCanIdSteering, f_steer);
+        CHECK(dash_data_share.steering == -450, "0x138 steering = %d, want -450", (int)dash_data_share.steering);
+
+        // 0x139: brake = byte 5 * 128 / 100 -> 75 -> 96.
+        const uint8_t f_brake[8] = {0x00, 0x00, 0x00, 0x00, 0x00, 75, 0x00, 0x00};
+        reset_share();
+        decode_can_frame(kCanIdBrake, f_brake);
+        CHECK(dash_data_share.brake_per == 96, "0x139 brake = %d, want 96", (int)dash_data_share.brake_per);
+
+        // 0x345: temps are (byte - 40) C -> F. oil byte 140 -> 100C -> 212F;
+        // coolant byte 130 -> 90C -> 194F.
+        const uint8_t f_temps[8] = {0x00, 0x00, 0x00, 140, 130, 0x00, 0x00, 0x00};
+        reset_share();
+        decode_can_frame(kCanIdTemps, f_temps);
+        CHECK(dash_data_share.oil_temp == 212, "0x345 oil temp = %d, want 212", (int)dash_data_share.oil_temp);
+        CHECK(dash_data_share.engine_coolant_temp == 194, "0x345 coolant = %d, want 194", (int)dash_data_share.engine_coolant_temp);
+
+        // 0x662: oil pressures are 16-bit LE / 10. 619 -> 61 (truncated),
+        // 600 -> 60.
+        const uint8_t f_oilp[8] = {0x6B, 0x02, 0x58, 0x02, 0x00, 0x00, 0x00, 0x00};
+        reset_share();
+        decode_can_frame(kCanIdOilPressure, f_oilp);
+        CHECK(dash_data_share.oil_pressure0 == 61, "0x662 oilp0 = %d, want 61", (int)dash_data_share.oil_pressure0);
+        CHECK(dash_data_share.oil_pressure1 == 60, "0x662 oilp1 = %d, want 60", (int)dash_data_share.oil_pressure1);
+
+        // Unknown ID: no field touched, but the link flag still sets
+        // (current decode behavior, pinned deliberately).
+        reset_share();
+        decode_can_frame(0x999, f_rpm);
+        CHECK(dash_data_share.rpm == -777, "unknown ID should not decode, rpm = %d", (int)dash_data_share.rpm);
+        CHECK(is_connected, "unknown ID still marks the link connected (pinned behavior)");
+    }
+
+    // --- freshness watchdog (DashData::frame_fresh / data_fresh) ---
+    {
+        using DashData::frame_fresh;
+        CHECK(frame_fresh(1000, 1000, 2000), "watchdog: same instant is fresh");
+        CHECK(frame_fresh(1000, 3000, 2000), "watchdog: exactly at timeout is fresh");
+        CHECK(!frame_fresh(1000, 3001, 2000), "watchdog: past timeout is stale");
+        CHECK(frame_fresh(0xFFFFFFF0u, 20u, 2000), "watchdog: wraparound stays fresh");
+        CHECK(!frame_fresh(0xFFFFFFF0u, 5000u, 2000), "watchdog: wraparound still detects stale");
+
+        DashData::set_host_time_ms(10000);
+        DashData::note_frame_received();
+        CHECK(DashData::data_fresh(2000), "watchdog: fresh right after a frame");
+        DashData::set_host_time_ms(12000);
+        CHECK(DashData::data_fresh(2000), "watchdog: fresh at the timeout boundary");
+        DashData::set_host_time_ms(12001);
+        CHECK(!DashData::data_fresh(2000), "watchdog: stale after the timeout");
+    }
+
     free(raw);
     if (failures == 0)
         printf("HOST CHECK: all passed (maxRpm=%d maxBrake=%d maxSteer=%d gears=%d thrEpisodes=%d ect=%dF oil=%dF)\n",
