@@ -43,7 +43,7 @@ of `0x3AC`; not confirmed in the car yet, so the log prints that frame
 whenever it changes). If the message stops, the screen goes back to the
 day level. Over BLE it stays there, since the CANMIM filter does not
 forward `0x3AC`. The levels are `CONFIG_S3DASH_DAY_BRIGHTNESS_PCT` and
-`CONFIG_S3DASH_NIGHT_BRIGHTNESS_PCT`: 100% and 15% on the Long, 75% and
+`CONFIG_S3DASH_NIGHT_BRIGHTNESS_PCT`: 90% and 10% on the Long, 75% and
 40% on the AMOLED.
 
 A tap also switches between day and night, until the headlights next

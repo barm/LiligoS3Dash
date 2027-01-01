@@ -73,13 +73,13 @@ config S3DASH_DATA_STALE_TIMEOUT_MS
 config S3DASH_DAY_BRIGHTNESS_PCT
     int "Day brightness, in percent of the screen's full brightness"
     default 75 if S3DASH_BOARD_AMOLED_191
-    default 100
+    default 90
     range 1 100
 
 config S3DASH_NIGHT_BRIGHTNESS_PCT
     int "Night brightness, in percent of the screen's full brightness"
     default 40 if S3DASH_BOARD_AMOLED_191
-    default 15
+    default 10
     range 1 100
     help
         Shown while the car reports its low beams on. The screen
