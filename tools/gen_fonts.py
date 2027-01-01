@@ -142,7 +142,7 @@ def main():
     SS, OUT = 4, 2  # supersample factor, stored scale vs design units
     import math
 
-    def thermometer(d, cx=28, top=0.4, bulb_cy=29.7, bulb_r=5.3):
+    def thermometer(d, cx=28, top=1, bulb_cy=25, bulb_r=5):
         # Proportions measured from a photo of a real cluster's
         # coolant tell-tale (ink 156x146): stem width 0.128 of ink
         # width, bulb diameter 1.5x the stem, ticks protruding
@@ -151,7 +151,7 @@ def main():
         S = lambda v: v * SS
         d.rounded_rectangle([S(cx - 2.5), S(top), S(cx + 2.5), S(bulb_cy)], radius=S(2.5), fill=255)
         d.ellipse([S(cx - bulb_r), S(bulb_cy - bulb_r), S(cx + bulb_r), S(bulb_cy + bulb_r)], fill=255)
-        for ty in (top + 6.3, top + 12.6, top + 18.9):
+        for ty in (top + 5.2, top + 11.2, top + 17.2):
             d.rounded_rectangle([S(cx + 2), S(ty), S(cx + 13.5), S(ty + 2.6)], radius=S(1.3), fill=255)
 
     def drop(d, cx, top, h=9, w=5.5):
@@ -182,7 +182,7 @@ def main():
         drop(d, 50.5, 15, h=8.5, w=5.2)
 
     def draw_oil_temp(d):
-        thermometer(d, cx=21, top=2, bulb_cy=31)
+        thermometer(d, cx=21, top=2, bulb_cy=27)
         drop(d, 38, 20, h=11, w=7)
 
     def draw_coolant(d):
@@ -190,8 +190,8 @@ def main():
         # thermometer is drawn over them so the top wave crosses
         # the bulb at its center (measured: wave at 0.72 of ink
         # height, bulb center 0.712). Lower wave at 0.925.
-        sine_wave(d, 30.8, 6, 50)
-        sine_wave(d, 39.0, 6, 50)
+        sine_wave(d, 33.6, 6, 50)
+        sine_wave(d, 39.3, 6, 50)
         thermometer(d)
 
     glyph_draws = [draw_oil_can, draw_oil_temp, draw_coolant, None, "pedals"]
