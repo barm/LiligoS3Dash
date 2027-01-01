@@ -51,7 +51,7 @@ config S3DASH_BENCH_CAN_SENDER
     default n
     help
         Turns this board into a stand-in for the car: the simulation is
-        shown on screen and sent on PIN_TWAI_RX as the five CAN frames
+        shown on screen and sent on PIN_TWAI_RX as the six CAN frames
         the dash reads. It sends without waiting for acknowledgments,
         because the dash only listens. NEVER connect it to a car.
 
@@ -69,6 +69,16 @@ config S3DASH_DATA_STALE_TIMEOUT_MS
         stale data. Applies to every data source (for BLE it backs
         up the disconnect callback; for TWAI it is the only signal
         that the bus went silent).
+
+config S3DASH_NIGHT_BRIGHTNESS_PCT
+    int "Brightness with the headlights on, in percent of the day level"
+    default 15
+    range 1 100
+    help
+        The screen dims to this while the car reports its low beams on,
+        and returns to the day level when they go off or the lights
+        message stops arriving. 100 turns dimming off. Needs wired CAN:
+        over BLE the lights message is not forwarded.
 
 config S3DASH_TWAI_BITRATE_KBPS
     int "TWAI (wired CAN) bitrate in kbit/s"

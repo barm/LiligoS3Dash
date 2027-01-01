@@ -919,3 +919,15 @@ Long has a second, identical connector labeled 10/15: not that one. It
 uses our own understanding of the frame layouts, so it cannot prove the
 car's. Bench result, 2027-01-01: the Long showed the AMOLED's simulated
 drive over the wire.
+
+Headlight dimming (2027-01-01): `dimmer.h` fades the screen to the night
+level while `0x3AC` reports low beam. The ID and its 10 Hz rate are
+documented for the 2022+ BRZ / GR86 (timurrrr/ft86, can_bus/gen2.md), but
+not its content; the bit (byte 7, 0x02) is from opendbc's `BodyInfo`
+(940) for other Subarus. To check it in the car: wired build, laptop on
+USB, switch the lights through every position and read the `LIGHTS` log
+lines. The simulation turns its headlights on and off every 10 s. Bench result:
+both boards dimmed and brightened together. That test also showed the
+default TWAI receive queue (5) dropping the last frame of every six-frame
+burst; it is 64 now, and wired builds log received and missed counts
+every 10 s (tag `CAN`).

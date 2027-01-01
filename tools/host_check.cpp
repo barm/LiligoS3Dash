@@ -20,6 +20,7 @@
 #include "ble_state.h"
 #include "color.h"
 #include "dash_data.h"
+#include "dimmer.h"
 #include "display.h"
 #include "drive_sim.h"
 #include "views/connecting_view.h"
@@ -397,10 +398,12 @@ int main()
     {
         int bad = 0;
         const auto check = [&](const dash_data_t &in) {
-            for (const CanFrame &f : encode_can_frames(in))
+            for (const CanFrame &f : encode_can_frames(in, in.rpm % 2))
                 decode_can_frame(f.id, f.data);
             dash_data_t got;
             DashData::dash_data_copy(dash_data_share, got);
+            if (DashData::headlights_on(2000) != (in.rpm % 2 != 0))
+                bad++;
             if (got.rpm != in.rpm || got.steering != in.steering ||
                 got.throttle_per != in.throttle_per ||
                 abs(got.brake_per - in.brake_per) > 1 || // one wire step is 1.28%
@@ -433,6 +436,39 @@ int main()
         CHECK(DashData::data_fresh(2000), "watchdog: fresh at the timeout boundary");
         DashData::set_host_time_ms(12001);
         CHECK(!DashData::data_fresh(2000), "watchdog: stale after the timeout");
+    }
+
+    // --- headlights: decode, staleness, dimming ---
+    {
+        uint8_t f[8] = {};
+        DashData::set_host_time_ms(50000);
+        f[7] = 0x02;
+        decode_can_frame(0x3AC, f);
+        CHECK(DashData::headlights_on(2000), "lights: low beam bit reads as on");
+        DashData::set_host_time_ms(52001);
+        decode_can_frame(0x40, f); // other traffic must not keep it alive
+        CHECK(!DashData::headlights_on(2000), "lights: lost message reads as off");
+        f[7] = 0xFD;
+        decode_can_frame(0x3AC, f);
+        CHECK(!DashData::headlights_on(2000), "lights: other bits do not count");
+
+        Dimmer d(200, 30);
+        uint32_t t = 100000; // the first call comes long after time zero
+        const auto run = [&](bool on, int ms) {
+            uint8_t v = 0;
+            for (const uint32_t end = t + ms; t < end; t += 16)
+                v = d.update(on, t);
+            return v;
+        };
+        CHECK(run(false, 1000) == 200, "dimmer: starts at the day level");
+        CHECK(run(true, 400) == 200 && run(false, 400) == 200 && run(true, 400) == 200,
+              "dimmer: short changes are ignored");
+        const int mid = run(true, 400);
+        CHECK(mid > 30 && mid < 200, "dimmer: fades, mid = %d", mid);
+        CHECK(run(true, 1000) == 30, "dimmer: reaches the night level");
+        CHECK(run(false, 1400) == 200, "dimmer: returns to the day level");
+        Dimmer first(200, 30);
+        CHECK(first.update(true, 100000) == 200 && !first.dimmed(), "dimmer: first call does not skip the hold");
     }
 
     free(raw);

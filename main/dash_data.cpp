@@ -46,6 +46,8 @@ uint32_t platform_now_ms()
 #endif
 
 std::atomic<uint32_t> g_last_frame_ms{0};
+std::atomic<uint32_t> g_last_lights_ms{0};
+std::atomic<bool> g_headlights{false};
 
 } // namespace
 
@@ -64,6 +66,17 @@ void DashData::note_frame_received()
 bool DashData::data_fresh(uint32_t timeout_ms)
 {
     return frame_fresh(g_last_frame_ms.load(), platform_now_ms(), timeout_ms);
+}
+
+void DashData::set_headlights(bool on)
+{
+    g_last_lights_ms.store(platform_now_ms());
+    g_headlights.store(on);
+}
+
+bool DashData::headlights_on(uint32_t timeout_ms)
+{
+    return g_headlights.load() && frame_fresh(g_last_lights_ms.load(), platform_now_ms(), timeout_ms);
 }
 
 // ---------------------------------------------------------------------
@@ -98,6 +111,9 @@ void IRAM_ATTR decode_can_frame(uint32_t can_id, const uint8_t *payload)
     case kCanIdOilPressure:
         dash_data_share.oil_pressure0 = static_cast<uint16_t>(bitsToUIntLe(payload, 0, 16)) / 10;
         dash_data_share.oil_pressure1 = static_cast<uint16_t>(bitsToUIntLe(payload, 16, 16)) / 10;
+        break;
+    case kCanIdLights:
+        DashData::set_headlights(payload[kLightsByte] & kLowBeamBit);
         break;
     }
 }

@@ -60,9 +60,17 @@ static constexpr uint32_t kCanIdBrake = 0x139;
 static constexpr uint32_t kCanIdTemps = 0x345;
 static constexpr uint32_t kCanIdOilPressure = 0x662;
 
+// Exterior lights, wired CAN only: the CANMIM filter does not forward
+// this one. The ID is known to exist on the 2022+ BRZ / GR86 bus; the
+// bit is what opendbc lists for other Subarus (message 940, BodyInfo).
+// NOT confirmed in the car yet.
+static constexpr uint32_t kCanIdLights = 0x3AC;
+static constexpr int kLightsByte = 7;
+static constexpr uint8_t kLowBeamBit = 0x02;
+
 // Shared CAN frame decode, used by both the BLE notification callback
 // and the TWAI receive task. payload points at the frame data bytes
-// (decoders read at most the first 6). Defined in dash_data.cpp; also
+// (decoders read at most the first 6, all 8 for kCanIdLights). Defined in dash_data.cpp; also
 // stamps the freshness watchdog and sets is_connected.
 void decode_can_frame(uint32_t can_id, const uint8_t *payload);
 
@@ -106,6 +114,12 @@ namespace DashData {
     // silent TWAI bus has no disconnect event to clear is_connected).
     void note_frame_received();
     bool data_fresh(uint32_t timeout_ms);
+
+    // Headlight state, with its own freshness stamp: headlights_on() is
+    // false when no lights frame arrived within timeout_ms, so losing
+    // the message can never leave the screen dim in daylight.
+    void set_headlights(bool on);
+    bool headlights_on(uint32_t timeout_ms);
 
     // Pure freshness predicate behind data_fresh(); unsigned
     // subtraction makes it correct across millisecond-clock wraparound.

@@ -38,6 +38,13 @@ the `sdkconfig.defaults.*` fragments used by CI):
 | **TWAI** | Wired CAN through the breakout board's transceiver into the ESP32-S3 TWAI controller on GPIO43/44. Listen only: it never sends or acknowledges anything, so a bench sender has to run without waiting for acknowledgments. `sdkconfig.defaults.can-sender` builds one (bench only, never in a car). Bitrate is a Kconfig option (500 kbit/s default). Same decoder as BLE. |
 | **MOCK** | A built-in driving simulation (cold start, warm-up, gear runs to the shift band, corners, cruise) so every value on screen moves with no CAN hardware attached. Bench testing only. |
 
+With wired CAN the screen dims while the headlights are on (low beam bit
+of `0x3AC`; not confirmed in the car yet, so the log prints that frame
+whenever it changes). `CONFIG_S3DASH_NIGHT_BRIGHTNESS_PCT` sets the night
+level, 15% of the day level by default. If the message stops, the screen
+goes back to full brightness. Over BLE it stays at full brightness, since
+the CANMIM filter does not forward `0x3AC`.
+
 If frames stop arriving for more than the staleness timeout
 (`CONFIG_S3DASH_DATA_STALE_TIMEOUT_MS`, 2 s default) the dash falls
 back to the Connecting screen instead of rendering stale data.

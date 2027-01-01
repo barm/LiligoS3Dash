@@ -1,7 +1,7 @@
 #ifndef S3DASH_CAN_ENCODE_H
 #define S3DASH_CAN_ENCODE_H
 
-// Builds the five CAN frames the dash reads: the reverse of
+// Builds the six CAN frames the dash reads: the reverse of
 // decode_can_frame() in dash_data.cpp. Used by the bench CAN sender and
 // the host check. The layouts mirror our decoder, so a passing test says
 // nothing about what the car really sends.
@@ -17,7 +17,7 @@ struct CanFrame
     uint8_t data[8];
 };
 
-inline std::array<CanFrame, 5> encode_can_frames(const dash_data_t &d)
+inline std::array<CanFrame, 6> encode_can_frames(const dash_data_t &d, bool headlights)
 {
     const auto lo = [](int v) { return static_cast<uint8_t>(v & 0xFF); };
     const auto hi = [](int v) { return static_cast<uint8_t>((v >> 8) & 0xFF); };
@@ -35,6 +35,7 @@ inline std::array<CanFrame, 5> encode_can_frames(const dash_data_t &d)
         {kCanIdBrake, {0, 0, 0, 0, 0, lo(scaleUp(d.brake_per, 100, 128)), 0, 0}},
         {kCanIdTemps, {0, 0, 0, temp(d.oil_temp), temp(d.engine_coolant_temp), 0, 0, 0}},
         {kCanIdOilPressure, {lo(oil0), hi(oil0), lo(oil1), hi(oil1), 0, 0, 0, 0}},
+        {kCanIdLights, {0, 0, 0, 0, 0, 0, 0, headlights ? kLowBeamBit : uint8_t{0}}},
     }};
 }
 

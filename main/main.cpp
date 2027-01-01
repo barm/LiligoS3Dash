@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <cinttypes>
 #include <cstdio>
@@ -26,6 +27,7 @@
 #include "drive_sim.h"
 #include "input.h"
 #include "sprite.h"
+#include "dimmer.h"
 #include "views/connecting_view.h"
 #include "views/dash_view.h"
 
@@ -140,6 +142,9 @@ extern "C" void app_main(void)
         twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
             (gpio_num_t)PIN_TWAI_TX, (gpio_num_t)PIN_TWAI_RX, TWAI_MODE_LISTEN_ONLY);
         g_config.tx_queue_len = 0;
+        // The default of 5 loses frames that arrive back to back, and the
+        // car's bus carries far more than the six IDs we decode.
+        g_config.rx_queue_len = 64;
         twai_timing_config_t t_config = *twai_timing_for_kbps(CONFIG_S3DASH_TWAI_BITRATE_KBPS);
         twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
         ESP_ERROR_CHECK(twai_driver_install(&g_config, &t_config, &f_config));
@@ -196,6 +201,9 @@ static void vTask_LCD(void *pvParameters)
     ConnectingView connectingView(&sprite);
     // Kept across frames: the gauges' smoothing filters live in the view.
     static DashView view(&sprite);
+    Dimmer dimmer(kDefaultBrightness,
+                  std::max(1, kDefaultBrightness * CONFIG_S3DASH_NIGHT_BRIGHTNESS_PCT / 100));
+    uint8_t brightness = kDefaultBrightness;
     TickType_t lastWake = xTaskGetTickCount();
     while (true)
     {
@@ -212,6 +220,13 @@ static void vTask_LCD(void *pvParameters)
         // frame; if the stamp ages out, stop rendering stale data.
         if (is_connected && !DashData::data_fresh(kDataStaleTimeoutMs))
             is_connected = false;
+        const bool wasDimmed = dimmer.dimmed();
+        const uint8_t wanted = dimmer.update(DashData::headlights_on(kDataStaleTimeoutMs),
+                                             pdTICKS_TO_MS(xTaskGetTickCount()));
+        if (dimmer.dimmed() != wasDimmed)
+            ESP_LOGI("DIMMER", "headlights %s", dimmer.dimmed() ? "on, dimming" : "off, full brightness");
+        if (wanted != brightness)
+            display.setBrightness(brightness = wanted);
         DashData::dash_data_copy(dash_data_share, dash_data);
         DashData::clamp(&dash_data);
         const uint32_t rawMode = atomic_display_mode;
@@ -259,10 +274,10 @@ static void bench_sender_start()
              (int)kSenderPin, CONFIG_S3DASH_TWAI_BITRATE_KBPS);
 }
 
-static void bench_sender_send(const dash_data_t &data)
+static void bench_sender_send(const dash_data_t &data, bool headlights)
 {
     static uint32_t queued = 0, dropped = 0, calls = 0;
-    for (const CanFrame &frame : encode_can_frames(data))
+    for (const CanFrame &frame : encode_can_frames(data, headlights))
     {
         twai_message_t msg = {};
         msg.ss = 1;   // never retry: the next update is 17 ms away
@@ -311,12 +326,30 @@ static void vTask_DataMock(void *pvParameter)
         dash_data_share.throttle_per = out.throttle_per;
         dash_data_share.brake_per = out.brake_per;
         dash_data_share.steering = out.steering;
+        // Simulated headlights: 10 s off, 10 s on.
+        const bool headlights = esp_timer_get_time() / 10000000 % 2;
+        DashData::set_headlights(headlights);
 #if CONFIG_S3DASH_BENCH_CAN_SENDER
         dash_data_t data;
         DashData::dash_data_copy(dash_data_share, data);
-        bench_sender_send(data);
+        bench_sender_send(data, headlights);
 #endif
     }
+}
+
+// Logs the lights frame whenever its content changes (checksum and
+// counter in bytes 0-1 aside), to check in the car which bit is which.
+static void log_lights_change(const uint8_t *data)
+{
+    static uint8_t last[6] = {};
+    static bool seen = false;
+    if (seen && memcmp(last, data + 2, sizeof(last)) == 0)
+        return;
+    seen = true;
+    memcpy(last, data + 2, sizeof(last));
+    ESP_LOGI("LIGHTS", "0x%03X: %02X %02X %02X %02X %02X %02X %02X %02X, low beam %s", (unsigned)kCanIdLights,
+             data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7],
+             data[kLightsByte] & kLowBeamBit ? "on" : "off");
 }
 
 // Wired CAN via the breakout board: TWAI receive loop. Every standard
@@ -324,14 +357,32 @@ static void vTask_DataMock(void *pvParameter)
 static void vTask_DataTwai(void *pvParameter)
 {
     twai_message_t msg;
+    uint32_t frames = 0;
+    TickType_t lastReport = xTaskGetTickCount();
     while (1)
     {
-        if (twai_receive(&msg, portMAX_DELAY) != ESP_OK)
+        const bool received = twai_receive(&msg, pdMS_TO_TICKS(1000)) == ESP_OK;
+        frames += received;
+        if (xTaskGetTickCount() - lastReport >= pdMS_TO_TICKS(10000))
+        {
+            lastReport = xTaskGetTickCount();
+            twai_status_info_t st = {};
+            twai_get_status_info(&st);
+            ESP_LOGI("CAN", "received %" PRIu32 ", missed %" PRIu32 ", overrun %" PRIu32 ", bus errors %" PRIu32,
+                     frames, st.rx_missed_count, st.rx_overrun_count, st.bus_error_count);
+        }
+        if (!received)
             continue;
         if (msg.extd || msg.rtr)
             continue;
         if (msg.data_length_code < 6)
             continue; // decoders read up to payload byte 5
+        if (msg.identifier == kCanIdLights)
+        {
+            if (msg.data_length_code < 8)
+                continue; // and this one up to byte 7
+            log_lights_change(msg.data);
+        }
         decode_can_frame(msg.identifier, msg.data);
     }
 }
