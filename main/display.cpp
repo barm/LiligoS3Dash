@@ -112,8 +112,11 @@ void Display::setBrightness(uint8_t brightness)
 {
     const uint32_t max_duty = (1 << 13) - 1; // LEDC_TIMER_13_BIT
     uint32_t duty = (uint32_t)brightness * max_duty / 255;
-    ledc_set_duty(LEDC_MODE, LEDC_CHANNEL, duty);
-    ledc_update_duty(LEDC_MODE, LEDC_CHANNEL);
+    esp_err_t err = ledc_set_duty(LEDC_MODE, LEDC_CHANNEL, duty);
+    if (err == ESP_OK)
+        err = ledc_update_duty(LEDC_MODE, LEDC_CHANNEL);
+    if (err != ESP_OK)
+        ESP_LOGW(TAG, "set backlight duty failed: %s", esp_err_to_name(err));
 }
 
 void Display::drawFrame(const uint16_t *frame, int width, int height)

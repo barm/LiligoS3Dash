@@ -12,7 +12,6 @@ class SteeringWheelMountedView: public DisplayModeView
 {
 private:
     Sprite *sprite;
-    volatile bool invertedColor;
 
     void LabelView(const char *value, int x, int y);
     void MetricView(int x, int y, int width, metric_t *metric);

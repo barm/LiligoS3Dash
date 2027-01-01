@@ -212,6 +212,138 @@ alive dash with no CAN hardware attached.
    way the pin diagram suggests, it's a one-line change
    (`PIN_BUTTON_MODE`).
 
+## Refactor pass (Dec 31, 2026, after the initial push)
+
+A code-quality pass over the whole tree, requested by Brian ("find any
+implicit state machines"). Ground rule: **no behavior changes** — same
+BLE flow outcomes, same pixels, same sim profile, same decode results.
+The host check passes with a sim summary identical to the pre-refactor
+run (maxRpm 7347, maxBrake 94, maxSteer 709, 5 gears, ECT 196 °F,
+oil 201 °F), and it now also asserts the two refactored tables below.
+
+### Implicit state machines made explicit
+
+1. **BLE link state (ble.cpp → new main/ble_state.h).** The GATT
+   client flow was two independent booleans: `connect` (set on
+   advertiser match, cleared on disconnect) and `get_server` (set on
+   service match, cleared on disconnect), read in combination by four
+   different event handlers. It is now `enum class BleLinkState`
+   (kScanning / kConnecting / kDiscovering / kReady) with a single
+   transition point, `ble_link_transition()` in ble_state.h — pure and
+   ESP-IDF-free, so the host check asserts the full table (happy path,
+   disconnect reset from every state, duplicate-match and
+   out-of-order-event no-ops). ble.cpp feeds it events via a
+   `link_event()` helper and never assigns the state directly.
+   kConnecting/kDiscovering share the old flags' encoding; they are
+   split only because CONNECT is a real step in the flow.
+2. **Display mode (S3Dash.cpp).** `DisplayMode` and `OilPressureMode`
+   are now `enum class` (they were unscoped enums whose values were
+   stuffed into a struct and `reinterpret_cast` to/from the NVS u32 in
+   four places). The packing itself — DisplayMode in the low 16 bits,
+   OilPressureMode in the high 16 — is the on-flash format and is
+   **unchanged**; it is now confined to three pure bit-operation
+   helpers (`pack_display_mode` / `display_mode_of` /
+   `oil_pressure_mode_of`, ISR-safe) plus `next_display_mode()` /
+   `next_oil_pressure_mode()` replacing the ISR's increment-and-wrap
+   arithmetic. Everything outside the NVS/atomic boundary works with
+   the typed enums. `DataSource` became `enum class` too (and
+   `TWAI_SRC` is now just `TWAI`).
+3. **Oil-pressure alarm (S3Dash.cpp).** The condition buried in
+   `tick_timer_cb` (RPM ≥ 3500 and selected sensor < 35 psi, toggle
+   the flash) is now named constants `kOilAlarmMinRpm` /
+   `kOilAlarmMinPressurePsi` and a single predicate,
+   `oil_pressure_alarm_active(mode)`. The buzzer TODO still sits at
+   exactly this hook point.
+4. **RPM shift-light bands (dash_data.cpp, SteeringWheelMountedView).**
+   `calcRpmLevel`'s if-ladder is now a threshold table
+   (`kRpmLevelThresholds`, same eight values) with a loop; the host
+   check asserts every band boundary. The wheel view's 27-line
+   ShiftIndicator switch — the same ShiftRect calls repeated per
+   level — is now a per-light color table plus two loops (progressive
+   levels light the first N lights; SHIFT = all blue, OVERREV = all
+   red). Pixel-identical.
+5. **DriveSim (drive_sim.h) — checked, already explicit.** It already
+   has an `enum class Phase` and a single `enter()` transition point;
+   its remaining members are timers/counters, not side flags. No
+   change.
+
+### Other cleanups
+
+- **ble.cpp:** the six near-identical CAN-filter writes after
+  discovery are now a `kCanFilterWrites` byte table + one loop (same
+  bytes, same order, same lengths — the table is commented as
+  protocol-as-captured). `char_elem_result` / `descr_elem_result`
+  were file-scope statics used inside single handler invocations;
+  they are locals now. All commented-out debug blocks removed. The
+  scan duration `30` (×3) is `SCAN_DURATION_SEC`. ble.h lost its
+  duplicated includes.
+- **S3Dash.cpp:** dead declaration of the never-defined
+  `vTask_DataInput` removed, along with the unused
+  `freertos/queue.h` / `freertos/semphr.h` includes. CAN IDs in
+  `decode_can_frame` are named constants (`kCanIdRpmThrottle` …
+  `kCanIdOilPressure`); the 0x345 handler computes both temperatures
+  in locals instead of read-modify-writing the shared atomics;
+  `notify_cb` reads the CAN ID with `memcpy` instead of an unaligned
+  `*(uint32_t*)` dereference (same little-endian value). `while (3)`
+  in vTask_LCD is `while (true)`. The shared NVS handle global is
+  gone — each NVS function opens/closes its own handle.
+- **dash_data.h:** the sharing pattern is now documented where the
+  types live. (Note: this tree has no `dash_data_lock` — sharing is
+  the all-atomic `dash_data_atomic_t` plus snapshot-via-
+  `dash_data_copy()` in the LCD task; the refactor verified every
+  access follows that pattern and documented it rather than adding a
+  lock.) `bitsToUIntLe` takes a `const uint8_t*` now, which also
+  removed the sign-compare warnings in its loop.
+- **Views:** DashMountedView's `UseCase` is `enum class`; its pedal
+  bar / alarm-highlight literals joined the existing UI_* defines.
+  The pointless `volatile` on both views' `invertedColor` is gone —
+  and in SteeringWheelMountedView the member was write-only dead
+  state (never read), so it was removed and the interface setter is
+  now a documented no-op. ConnectingView set the same text color
+  twice (0xFFFF, then 0xFFFFFF → also 0xFFFF); the duplicate call is
+  removed.
+- **display.cpp:** `Display::setBrightness` now checks the LEDC
+  return values and logs a warning instead of silently ignoring them.
+- **Error paths (only):** `set_nvs_display_mode` /
+  `restoreDisplayMode` no longer call NVS set/get on a handle whose
+  `nvs_open` failed — they log and bail / fall back to defaults.
+  Success paths are untouched.
+
+### Deliberately NOT changed
+
+- **The NVS packing format and the packed atomic mirror** — changing
+  them would orphan modes persisted by the current build.
+- **`is_connected` semantics (resolved Dec 31, 2026, Brian's call).**
+  Originally nothing cleared it on BLE disconnect, so after a drop
+  the dash kept rendering stale data. Brian chose to clear it: ble.cpp
+  now takes a disconnect callback (`set_ble_disconnect_callback`),
+  fired on ESP_GATTC_DISCONNECT_EVT, and S3Dash.cpp's
+  `ble_disconnected_cb()` clears `is_connected` so the dash returns
+  to the Connecting screen until `decode_can_frame` sets it again on
+  the first frame of the new link.
+- **The CAN filter byte layout** in ble.cpp (see the table comment)
+  and the `param->cfg_mtu.conn_id` quirk in the DIS_SRVC_CMPL handler
+  (works via union layout; touching it risks the one BLE path that is
+  known to work against the real CANMIM).
+- **Espressif sample structure** in ble.cpp (`esp_gattc_cb` profile
+  loop, `gl_profile_tab`) — verbose but idiomatic and matches the
+  upstream examples anyone debugging this will compare against.
+- **A duplicated, mislabeled error log** in the REG_FOR_NOTIFY
+  handler (it re-checks `ret_status` but logs "write_char_descr
+  error") — left because it is upstream's text and harmless; noted
+  here so it is a known wart, not a discovered one.
+
+### Remaining recommendations
+
+- Do the first `idf.py build` before anything else: S3Dash.cpp,
+  ble.cpp and display.cpp are still only review-checked, not
+  compiler-checked (unchanged from the port's original caveat), and
+  this pass edited all three.
+- Consider moving `decode_can_frame` + the CAN ID constants into
+  dash_data.cpp/h so the TWAI/BLE producers and the host check can
+  share them; decode is currently not host-testable because it lives
+  in S3Dash.cpp behind ESP-IDF headers.
+
 ## Next step (approved, not built here)
 
 A **fake CANMIM BLE peripheral** on a second ESP32: a GATT server

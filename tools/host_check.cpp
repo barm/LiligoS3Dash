@@ -14,6 +14,7 @@
 #include <cmath>
 
 #include "gfx_canvas.h"
+#include "ble_state.h"
 #include "color.h"
 #include "dash_data.h"
 #include "drive_sim.h"
@@ -88,7 +89,7 @@ int main()
     dash_data_t data = { 6800, 62, 60, 221, 198, 85, 0, -320 };
     sprite.fillScreen(0);
     DashMountedView dash(&sprite);
-    dash.setOilP(OILP_0);
+    dash.setOilP(OilPressureMode::OILP_0);
     dash.setInvertColor(false);
     dash.render(&data);
     long dashPx = countLit(fb);
@@ -160,6 +161,47 @@ int main()
           "coolant after 10 min = %dF", out.engine_coolant_temp);
     CHECK(out.oil_temp >= 175 && out.oil_temp <= 245, "oil temp after 10 min = %dF", out.oil_temp);
     CHECK(oilpAtHighRpm >= 48, "oil pressure at >6000 rpm = %d psi", oilpAtHighRpm);
+
+    // --- RPM level band boundaries (calcRpmLevel threshold table) ---
+    CHECK(DashData::calcRpmLevel(0) == DashData::NONE, "rpm 0 should be NONE");
+    CHECK(DashData::calcRpmLevel(4699) == DashData::NONE, "rpm 4699 should be NONE");
+    CHECK(DashData::calcRpmLevel(4700) == DashData::ONE, "rpm 4700 should be ONE");
+    CHECK(DashData::calcRpmLevel(5099) == DashData::ONE, "rpm 5099 should be ONE");
+    CHECK(DashData::calcRpmLevel(5100) == DashData::TWO, "rpm 5100 should be TWO");
+    CHECK(DashData::calcRpmLevel(6299) == DashData::FOUR, "rpm 6299 should be FOUR");
+    CHECK(DashData::calcRpmLevel(6300) == DashData::FIVE, "rpm 6300 should be FIVE");
+    CHECK(DashData::calcRpmLevel(6799) == DashData::FIVE, "rpm 6799 should be FIVE");
+    CHECK(DashData::calcRpmLevel(6800) == DashData::SIX, "rpm 6800 should be SIX");
+    CHECK(DashData::calcRpmLevel(7199) == DashData::SIX, "rpm 7199 should be SIX");
+    CHECK(DashData::calcRpmLevel(7200) == DashData::SHIFT, "rpm 7200 should be SHIFT");
+    CHECK(DashData::calcRpmLevel(7524) == DashData::SHIFT, "rpm 7524 should be SHIFT");
+    CHECK(DashData::calcRpmLevel(7525) == DashData::OVERREV, "rpm 7525 should be OVERREV");
+    CHECK(DashData::calcRpmLevel(9999) == DashData::OVERREV, "rpm 9999 should be OVERREV");
+
+    // --- BLE link state machine transition table (ble_state.h) ---
+    {
+        using S = BleLinkState;
+        using E = BleLinkEvent;
+        // Happy path: scan -> connect -> discover -> ready.
+        S s = S::kScanning;
+        s = ble_link_transition(s, E::kAdvertiserMatched);
+        CHECK(s == S::kConnecting, "BLE: match should move scanning->connecting");
+        s = ble_link_transition(s, E::kConnected);
+        CHECK(s == S::kDiscovering, "BLE: connect should move connecting->discovering");
+        s = ble_link_transition(s, E::kServiceFound);
+        CHECK(s == S::kReady, "BLE: service found should move discovering->ready");
+        // Disconnect resets to scanning from every state.
+        CHECK(ble_link_transition(S::kReady, E::kDisconnected) == S::kScanning, "BLE: disconnect from ready");
+        CHECK(ble_link_transition(S::kDiscovering, E::kDisconnected) == S::kScanning, "BLE: disconnect from discovering");
+        CHECK(ble_link_transition(S::kConnecting, E::kDisconnected) == S::kScanning, "BLE: disconnect from connecting");
+        CHECK(ble_link_transition(S::kScanning, E::kDisconnected) == S::kScanning, "BLE: disconnect from scanning");
+        // A second advertiser match must not restart a connection in flight.
+        CHECK(ble_link_transition(S::kConnecting, E::kAdvertiserMatched) == S::kConnecting, "BLE: duplicate match ignored");
+        CHECK(ble_link_transition(S::kReady, E::kAdvertiserMatched) == S::kReady, "BLE: match while ready ignored");
+        // Out-of-order events are no-ops.
+        CHECK(ble_link_transition(S::kScanning, E::kServiceFound) == S::kScanning, "BLE: service found while scanning ignored");
+        CHECK(ble_link_transition(S::kScanning, E::kConnected) == S::kScanning, "BLE: connected while scanning ignored");
+    }
 
     free(raw);
     if (failures == 0)

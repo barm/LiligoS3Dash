@@ -1,4 +1,5 @@
 #include "ble.h"
+#include "ble_state.h"
 
 #define GATTC_TAG "GATTC_DEMO"
 #define REMOTE_SERVICE_UUID 0x1FF8
@@ -7,12 +8,18 @@
 #define PROFILE_NUM 1
 #define PROFILE_A_APP_ID 0
 #define INVALID_HANDLE 0
+#define SCAN_DURATION_SEC 30
 
 static const char remote_device_name[] = "ECAN_XXXX";
-static bool connect = false;
-static bool get_server = false;
-static esp_gattc_char_elem_t *char_elem_result = NULL;
-static esp_gattc_descr_elem_t *descr_elem_result = NULL;
+
+// Link state machine (see ble_state.h). Advanced only through
+// link_event(); the event handlers below never assign it directly.
+static BleLinkState link_state = BleLinkState::kScanning;
+
+static void link_event(BleLinkEvent event)
+{
+    link_state = ble_link_transition(link_state, event);
+}
 
 /* Declare static functions */
 static void esp_gap_cb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param);
@@ -79,6 +86,27 @@ static struct gattc_profile_inst gl_profile_tab = {
     .remote_bda = {0, 0, 0, 0, 0, 0},
 };
 
+// CAN filter setup written to the filter characteristic (0x0002) once
+// the CANMIM service has been discovered: one clear command, then one
+// entry per CAN ID the dash wants streamed. The IDs match the switch
+// in decode_can_frame() (S3Dash.cpp): 0x040, 0x138, 0x139, 0x345,
+// 0x662. The byte layout is the CANMIM filter protocol exactly as the
+// original firmware wrote it -- do not reorder or "fix" bytes without
+// checking against a real CANMIM board.
+struct CanFilterWrite
+{
+    uint8_t len;
+    uint8_t data[7];
+};
+static const CanFilterWrite kCanFilterWrites[] = {
+    {1, {0x00}},
+    {7, {0x02, 0x00, 50, 0x00, 0x00, 0x00, 0x40}},
+    {7, {0x02, 0x00, 50, 0x00, 0x00, 0x01, 0x38}},
+    {7, {0x02, 0x00, 50, 0x00, 0x00, 0x01, 0x39}},
+    {7, {0x02, 0x00, 200, 0x00, 0x00, 0x03, 0x45}},
+    {7, {0x02, 0x00, 50, 0x00, 0x00, 0x06, 0x62}},
+};
+
 static void gattc_profile_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t gattc_if, esp_ble_gattc_cb_param_t *param)
 {
     esp_ble_gattc_cb_param_t *p_data = (esp_ble_gattc_cb_param_t *)param;
@@ -98,6 +126,7 @@ static void gattc_profile_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_
     }
     case ESP_GATTC_CONNECT_EVT:
     {
+        link_event(BleLinkEvent::kConnected);
         ESP_LOGI(GATTC_TAG, "ESP_GATTC_CONNECT_EVT conn_id %d, if %d", p_data->connect.conn_id, gattc_if);
         gl_profile_tab.conn_id = p_data->connect.conn_id;
         memcpy(gl_profile_tab.remote_bda, p_data->connect.remote_bda, sizeof(esp_bd_addr_t));
@@ -147,7 +176,7 @@ static void gattc_profile_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_
         if (p_data->search_res.srvc_id.uuid.len == ESP_UUID_LEN_16 && p_data->search_res.srvc_id.uuid.uuid.uuid16 == REMOTE_SERVICE_UUID)
         {
             ESP_LOGI(GATTC_TAG, "service found");
-            get_server = true;
+            link_event(BleLinkEvent::kServiceFound);
             gl_profile_tab.service_start_handle = p_data->search_res.start_handle;
             gl_profile_tab.service_end_handle = p_data->search_res.end_handle;
             ESP_LOGI(GATTC_TAG, "UUID16: %x", p_data->search_res.srvc_id.uuid.uuid.uuid16);
@@ -174,7 +203,7 @@ static void gattc_profile_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_
             ESP_LOGI(GATTC_TAG, "unknown service source");
         }
         ESP_LOGI(GATTC_TAG, "ESP_GATTC_SEARCH_CMPL_EVT");
-        if (get_server)
+        if (link_state == BleLinkState::kReady)
         {
             uint16_t count = 0;
             esp_gatt_status_t status = esp_ble_gattc_get_attr_count(gattc_if,
@@ -191,7 +220,7 @@ static void gattc_profile_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_
 
             if (count > 0)
             {
-                char_elem_result = (esp_gattc_char_elem_t *)malloc(sizeof(esp_gattc_char_elem_t) * count);
+                esp_gattc_char_elem_t *char_elem_result = (esp_gattc_char_elem_t *)malloc(sizeof(esp_gattc_char_elem_t) * count);
                 if (!char_elem_result)
                 {
                     ESP_LOGE(GATTC_TAG, "gattc no mem");
@@ -212,80 +241,19 @@ static void gattc_profile_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_
                     }
                     if (count > 0)
                     {
-                        uint8_t send_buf[8];
-                        memset(send_buf, 0, 8);
                         gl_profile_tab.char_filter_handle = char_elem_result[0].char_handle;
-                        esp_ble_gattc_write_char(gattc_if,
-                                                 p_data->search_cmpl.conn_id,
-                                                 gl_profile_tab.char_filter_handle,
-                                                 1,
-                                                 send_buf,
-                                                 ESP_GATT_WRITE_TYPE_NO_RSP,
-                                                 ESP_GATT_AUTH_REQ_NONE);
-                        memset(send_buf, 0, 8);
-                        send_buf[0] = 2;
-                        send_buf[1] = 0;
-                        send_buf[2] = 50;
-                        send_buf[6] = 0x40;
-                        esp_ble_gattc_write_char(gattc_if,
-                                                 p_data->search_cmpl.conn_id,
-                                                 gl_profile_tab.char_filter_handle,
-                                                 7,
-                                                 send_buf,
-                                                 ESP_GATT_WRITE_TYPE_NO_RSP,
-                                                 ESP_GATT_AUTH_REQ_NONE);
-                        memset(send_buf, 0, 8);
-                        send_buf[0] = 2;
-                        send_buf[1] = 0;
-                        send_buf[2] = 50;
-                        send_buf[5] = 0x01;
-                        send_buf[6] = 0x38;
-                        esp_ble_gattc_write_char(gattc_if,
-                                                 p_data->search_cmpl.conn_id,
-                                                 gl_profile_tab.char_filter_handle,
-                                                 7,
-                                                 send_buf,
-                                                 ESP_GATT_WRITE_TYPE_NO_RSP,
-                                                 ESP_GATT_AUTH_REQ_NONE);
-                        memset(send_buf, 0, 8);
-                        send_buf[0] = 2;
-                        send_buf[1] = 0;
-                        send_buf[2] = 50;
-                        send_buf[5] = 0x01;
-                        send_buf[6] = 0x39;
-                        esp_ble_gattc_write_char(gattc_if,
-                                                 p_data->search_cmpl.conn_id,
-                                                 gl_profile_tab.char_filter_handle,
-                                                 7,
-                                                 send_buf,
-                                                 ESP_GATT_WRITE_TYPE_NO_RSP,
-                                                 ESP_GATT_AUTH_REQ_NONE);
-                        memset(send_buf, 0, 8);
-                        send_buf[0] = 2;
-                        send_buf[1] = 0;
-                        send_buf[2] = 200;
-                        send_buf[5] = 0x03;
-                        send_buf[6] = 0x45;
-                        esp_ble_gattc_write_char(gattc_if,
-                                                 p_data->search_cmpl.conn_id,
-                                                 gl_profile_tab.char_filter_handle,
-                                                 7,
-                                                 send_buf,
-                                                 ESP_GATT_WRITE_TYPE_NO_RSP,
-                                                 ESP_GATT_AUTH_REQ_NONE);
-                        memset(send_buf, 0, 8);
-                        send_buf[0] = 2;
-                        send_buf[1] = 0;
-                        send_buf[2] = 50;
-                        send_buf[5] = 0x06;
-                        send_buf[6] = 0x62;
-                        esp_ble_gattc_write_char(gattc_if,
-                                                 p_data->search_cmpl.conn_id,
-                                                 gl_profile_tab.char_filter_handle,
-                                                 7,
-                                                 send_buf,
-                                                 ESP_GATT_WRITE_TYPE_NO_RSP,
-                                                 ESP_GATT_AUTH_REQ_NONE);
+                        for (const CanFilterWrite &write : kCanFilterWrites)
+                        {
+                            uint8_t send_buf[7];
+                            memcpy(send_buf, write.data, write.len);
+                            esp_ble_gattc_write_char(gattc_if,
+                                                     p_data->search_cmpl.conn_id,
+                                                     gl_profile_tab.char_filter_handle,
+                                                     write.len,
+                                                     send_buf,
+                                                     ESP_GATT_WRITE_TYPE_NO_RSP,
+                                                     ESP_GATT_AUTH_REQ_NONE);
+                        }
                     }
 
                     status = esp_ble_gattc_get_char_by_uuid(gattc_if,
@@ -341,7 +309,7 @@ static void gattc_profile_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_
             }
             if (count > 0)
             {
-                descr_elem_result = (esp_gattc_descr_elem_t *)malloc(sizeof(esp_gattc_descr_elem_t) * count);
+                esp_gattc_descr_elem_t *descr_elem_result = (esp_gattc_descr_elem_t *)malloc(sizeof(esp_gattc_descr_elem_t) * count);
                 if (!descr_elem_result)
                 {
                     ESP_LOGE(GATTC_TAG, "malloc error, gattc no mem");
@@ -392,16 +360,10 @@ static void gattc_profile_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_
     }
     case ESP_GATTC_NOTIFY_EVT:
     {
-        // if (p_data->notify.is_notify){
-        //     ESP_LOGI(GATTC_TAG, "ESP_GATTC_NOTIFY_EVT, receive notify value:");
-        // }else{
-        //     ESP_LOGI(GATTC_TAG, "ESP_GATTC_NOTIFY_EVT, receive indicate value:");
-        // }
         if (notify_cb)
         {
             notify_cb(p_data->notify.value, p_data->notify.value_len);
         }
-        // esp_log_buffer_hex(GATTC_TAG, p_data->notify.value, p_data->notify.value_len);
         break;
     }
     case ESP_GATTC_WRITE_DESCR_EVT:
@@ -434,10 +396,11 @@ static void gattc_profile_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_
     }
     case ESP_GATTC_DISCONNECT_EVT:
     {
-        connect = false;
-        get_server = false;
+        link_event(BleLinkEvent::kDisconnected);
+        if (disconnect_cb)
+            disconnect_cb();
         ESP_LOGI(GATTC_TAG, "ESP_GATTC_DISCONNECT_EVT, reason = %d", p_data->disconnect.reason);
-        esp_ble_gap_start_scanning(30);
+        esp_ble_gap_start_scanning(SCAN_DURATION_SEC);
         break;
     }
     default:
@@ -454,8 +417,7 @@ static void esp_gap_cb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *par
     case ESP_GAP_BLE_SCAN_PARAM_SET_COMPLETE_EVT:
     {
         // the unit of the duration is second
-        uint32_t duration = 30;
-        esp_ble_gap_start_scanning(duration);
+        esp_ble_gap_start_scanning(SCAN_DURATION_SEC);
         break;
     }
     case ESP_GAP_BLE_SCAN_START_COMPLETE_EVT:
@@ -477,32 +439,17 @@ static void esp_gap_cb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *par
         {
         case ESP_GAP_SEARCH_INQ_RES_EVT:
         {
-            // esp_log_buffer_hex(GATTC_TAG, scan_result->scan_rst.bda, 6);
-            // ESP_LOGI(GATTC_TAG, "searched Adv Data Len %d, Scan Response Len %d", scan_result->scan_rst.adv_data_len, scan_result->scan_rst.scan_rsp_len);
             adv_name = esp_ble_resolve_adv_data(scan_result->scan_rst.ble_adv,
                                                 ESP_BLE_AD_TYPE_NAME_CMPL, &adv_name_len);
-            // ESP_LOGI(GATTC_TAG, "searched Device Name Len %d", adv_name_len);
-            // esp_log_buffer_char(GATTC_TAG, adv_name, adv_name_len);
-
-            // if (scan_result->scan_rst.adv_data_len > 0) {
-            //     ESP_LOGI(GATTC_TAG, "adv data:");
-            //     esp_log_buffer_hex(GATTC_TAG, &scan_result->scan_rst.ble_adv[0], scan_result->scan_rst.adv_data_len);
-            // }
-            // if (scan_result->scan_rst.scan_rsp_len > 0) {
-            //     ESP_LOGI(GATTC_TAG, "scan resp:");
-            //     esp_log_buffer_hex(GATTC_TAG, &scan_result->scan_rst.ble_adv[scan_result->scan_rst.adv_data_len], scan_result->scan_rst.scan_rsp_len);
-            // }
-
-            // ESP_LOGI(GATTC_TAG, " ");
 
             if (adv_name != NULL)
             {
                 if (strlen(remote_device_name) == adv_name_len && strncmp((char *)adv_name, remote_device_name, adv_name_len) == 0)
                 {
                     ESP_LOGI(GATTC_TAG, "searched device %s", remote_device_name);
-                    if (connect == false)
+                    if (link_state == BleLinkState::kScanning)
                     {
-                        connect = true;
+                        link_event(BleLinkEvent::kAdvertiserMatched);
                         ESP_LOGI(GATTC_TAG, "connect to the remote device.");
                         esp_ble_gap_stop_scanning();
                         esp_ble_gattc_open(gl_profile_tab.gattc_if, scan_result->scan_rst.bda, scan_result->scan_rst.ble_addr_type, true);
@@ -513,8 +460,7 @@ static void esp_gap_cb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *par
         }
         case ESP_GAP_SEARCH_INQ_CMPL_EVT:
         {
-            uint32_t duration = 30;
-            esp_ble_gap_start_scanning(duration);
+            esp_ble_gap_start_scanning(SCAN_DURATION_SEC);
             break;
         }
         default:
@@ -659,4 +605,11 @@ void ble_init(void)
 void set_ble_notify_callback(void (*notify_func)(uint8_t *data, size_t len))
 {
     notify_cb = notify_func;
+}
+
+void (*disconnect_cb)() = NULL;
+
+void set_ble_disconnect_callback(void (*disconnect_func)())
+{
+    disconnect_cb = disconnect_func;
 }

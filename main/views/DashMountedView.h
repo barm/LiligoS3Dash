@@ -7,19 +7,19 @@
 #include "lcd.h"
 #include "sprite.h"
 
-enum OilPressureMode {OILP_0, OILP_1};
-enum DisplayMode { DASH_MOUNT, STEERING_WHEEL_MOUNT };
+enum class OilPressureMode { OILP_0, OILP_1 };
+enum class DisplayMode { DASH_MOUNT, STEERING_WHEEL_MOUNT };
 
 class DashMountedView: public DisplayModeView 
 {
 private:
-    volatile bool invertedColor;
+    bool invertedColor;
 
     Sprite *sprite;
 
     OilPressureMode oilPMode;
 
-    enum UseCase { LABEL, VALUE_LARGE, VALUE_SMALL, VALUE_LARGE_ALARM};
+    enum class UseCase { LABEL, VALUE_LARGE, VALUE_SMALL, VALUE_LARGE_ALARM };
 
     void setupText(UseCase useCase);
 

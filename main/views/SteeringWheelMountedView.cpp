@@ -50,61 +50,26 @@ void SteeringWheelMountedView::ShiftRect(int index, uint16_t color)
 
 void SteeringWheelMountedView::ShiftIndicator(dash_data_t *dash_data)
 {
-    DashData::RpmLevel rpmLevel = DashData::calcRpmLevel(dash_data->rpm);
-    switch (rpmLevel)
+    // Per-light colors for the progressive levels: ONE..SIX light the
+    // first N lights in these colors. SHIFT lights all six blue and
+    // OVERREV all six red.
+    static const uint16_t kProgressiveColors[RPM_INDICATOR_LIGHT_COUNT] = {
+        Color::COLOR_YELLOW, Color::COLOR_YELLOW,
+        Color::COLOR_ORANGE, Color::COLOR_ORANGE,
+        Color::COLOR_BLUE, Color::COLOR_BLUE,
+    };
+    const DashData::RpmLevel rpmLevel = DashData::calcRpmLevel(dash_data->rpm);
+    if (rpmLevel == DashData::SHIFT || rpmLevel == DashData::OVERREV)
     {
-    case DashData::NONE:
-        break;
-    case DashData::ONE:
-        ShiftRect(0, Color::COLOR_YELLOW);
-        break;
-    case DashData::TWO:
-        ShiftRect(0, Color::COLOR_YELLOW);
-        ShiftRect(1, Color::COLOR_YELLOW);
-        break;
-    case DashData::THREE:
-        ShiftRect(0, Color::COLOR_YELLOW);
-        ShiftRect(1, Color::COLOR_YELLOW);
-        ShiftRect(2, Color::COLOR_ORANGE);
-        break;
-    case DashData::FOUR:
-        ShiftRect(0, Color::COLOR_YELLOW);
-        ShiftRect(1, Color::COLOR_YELLOW);
-        ShiftRect(2, Color::COLOR_ORANGE);
-        ShiftRect(3, Color::COLOR_ORANGE);
-        break;
-    case DashData::FIVE:
-        ShiftRect(0, Color::COLOR_YELLOW);
-        ShiftRect(1, Color::COLOR_YELLOW);
-        ShiftRect(2, Color::COLOR_ORANGE);
-        ShiftRect(3, Color::COLOR_ORANGE);
-        ShiftRect(4, Color::COLOR_BLUE);
-        break;
-    case DashData::SIX:
-        ShiftRect(0, Color::COLOR_YELLOW);
-        ShiftRect(1, Color::COLOR_YELLOW);
-        ShiftRect(2, Color::COLOR_ORANGE);
-        ShiftRect(3, Color::COLOR_ORANGE);
-        ShiftRect(4, Color::COLOR_BLUE);
-        ShiftRect(5, Color::COLOR_BLUE);
-        break;
-    case DashData::SHIFT:
-        ShiftRect(0, Color::COLOR_BLUE);
-        ShiftRect(1, Color::COLOR_BLUE);
-        ShiftRect(2, Color::COLOR_BLUE);
-        ShiftRect(3, Color::COLOR_BLUE);
-        ShiftRect(4, Color::COLOR_BLUE);
-        ShiftRect(5, Color::COLOR_BLUE);
-        break;
-    case DashData::OVERREV:
-        ShiftRect(0, Color::COLOR_RED);
-        ShiftRect(1, Color::COLOR_RED);
-        ShiftRect(2, Color::COLOR_RED);
-        ShiftRect(3, Color::COLOR_RED);
-        ShiftRect(4, Color::COLOR_RED);
-        ShiftRect(5, Color::COLOR_RED);
-        break;
+        const uint16_t color = rpmLevel == DashData::SHIFT ? Color::COLOR_BLUE : Color::COLOR_RED;
+        for (int i = 0; i < RPM_INDICATOR_LIGHT_COUNT; i++)
+            ShiftRect(i, color);
+        return;
     }
+    // NONE..SIX are 0..6, so the level value is the lit-light count.
+    const int litCount = static_cast<int>(rpmLevel);
+    for (int i = 0; i < litCount; i++)
+        ShiftRect(i, kProgressiveColors[i]);
 }
 
 void SteeringWheelMountedView::HeroMetricView(int x, int y, int width, metric_t *metric)
@@ -165,5 +130,8 @@ void SteeringWheelMountedView::render(dash_data_t *dash_data)
 }
 
 void SteeringWheelMountedView::setInvertColor(bool inverted) {
-    this->invertedColor = inverted;
+    // This view has no inverted-color rendering (the oil-pressure alarm
+    // flash only exists in DashMountedView); the setter is required by
+    // the DisplayModeView interface and intentionally does nothing.
+    (void)inverted;
 }

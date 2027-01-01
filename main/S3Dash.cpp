@@ -10,8 +10,6 @@
 #include "driver/twai.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "freertos/queue.h"
-#include "freertos/semphr.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -41,10 +39,10 @@ std::atomic<bool> is_connected = false;
 std::atomic<bool> invert_color;
 
 void vTask_LCD(void *pvParameters);
-void vTask_DataInput(void *pvParameters);
 void vTask_DataMock(void *pvParameter);
 void vTask_DataTwai(void *pvParameter);
 void notify_cb(uint8_t *data, size_t len);
+void ble_disconnected_cb();
 void decode_can_frame(uint32_t can_id, const uint8_t *payload);
 void gpio_interrupt_handler(void *args);
 static void tick_timer_cb(void *arg);
@@ -52,42 +50,74 @@ static void tick_timer_cb(void *arg);
 // Data source is a Kconfig choice (see Kconfig.projbuild):
 // BLE from the CANMIM board (default), wired TWAI via the breakout
 // board, or the built-in driving-simulation mock.
-enum DataSource { BLE, MOCK, TWAI_SRC };
+enum class DataSource { BLE, MOCK, TWAI };
 #if CONFIG_S3DASH_DATA_SOURCE_MOCK
-DataSource dataSource(MOCK);
+DataSource dataSource(DataSource::MOCK);
 #elif CONFIG_S3DASH_DATA_SOURCE_TWAI
-DataSource dataSource(TWAI_SRC);
+DataSource dataSource(DataSource::TWAI);
 #else
-DataSource dataSource(BLE);
+DataSource dataSource(DataSource::BLE);
 #endif
 
-typedef struct {
-    uint16_t displayMode;
-    uint16_t oilpressureMode;
-} NvsDisplayMode;
+// The display mode is persisted in NVS as one u32: the DisplayMode in
+// the low 16 bits, the OilPressureMode in the high 16 bits. That
+// packing is the on-flash format written by earlier firmware -- do
+// not change it. It exists only at the NVS/atomic boundary (the same
+// packed word is mirrored in atomic_display_mode for the button ISR
+// and the LCD/tick tasks); everywhere else works with the typed enums
+// through these helpers, which are pure bit operations so they are
+// safe to call from the ISR.
+static uint32_t pack_display_mode(DisplayMode mode, OilPressureMode oilp)
+{
+    return static_cast<uint32_t>(static_cast<uint16_t>(mode)) |
+           (static_cast<uint32_t>(static_cast<uint16_t>(oilp)) << 16);
+}
+
+static DisplayMode display_mode_of(uint32_t raw)
+{
+    return static_cast<DisplayMode>(static_cast<uint16_t>(raw & 0xFFFF));
+}
+
+static OilPressureMode oil_pressure_mode_of(uint32_t raw)
+{
+    return static_cast<OilPressureMode>(static_cast<uint16_t>((raw >> 16) & 0xFFFF));
+}
+
+// Button cycling wraps within each enum's two values.
+static DisplayMode next_display_mode(DisplayMode mode)
+{
+    return mode == DisplayMode::STEERING_WHEEL_MOUNT ? DisplayMode::DASH_MOUNT
+                                                     : DisplayMode::STEERING_WHEEL_MOUNT;
+}
+
+static OilPressureMode next_oil_pressure_mode(OilPressureMode mode)
+{
+    return mode == OilPressureMode::OILP_1 ? OilPressureMode::OILP_0 : OilPressureMode::OILP_1;
+}
 
 std::atomic<uint32_t> atomic_display_mode = 0;
 std::atomic<bool> nvs_mode_changed = false;
 
-nvs_handle_t display_mode_nvs_handle;
-void set_nvs_display_mode(NvsDisplayMode mode)
+void set_nvs_display_mode(DisplayMode mode, OilPressureMode oilp)
 {
-    esp_err_t err = nvs_open("storage", NVS_READWRITE, &display_mode_nvs_handle);
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open("storage", NVS_READWRITE, &handle);
     if (err)
     {
         ESP_LOGE("DISPLAY MODE", "error opening nvs handle for display mode, %s", esp_err_to_name(err));
+        return;
     }
-    err = nvs_set_u32(display_mode_nvs_handle, "display_mode", *reinterpret_cast<uint32_t*>(&mode));
+    err = nvs_set_u32(handle, "display_mode", pack_display_mode(mode, oilp));
     if (err)
     {
         ESP_LOGE("DISPLAY MODE", "nvs set operation failed %s", esp_err_to_name(err));
     }
-    err = nvs_commit(display_mode_nvs_handle);
+    err = nvs_commit(handle);
     if (err)
     {
         ESP_LOGE("DISPLAY MODE", "nvs commit failed %s", esp_err_to_name(err));
     }
-    nvs_close(display_mode_nvs_handle);
+    nvs_close(handle);
     ESP_LOGI("NVS", "DisplayMode commited to NVS memory");
 }
 
@@ -129,38 +159,42 @@ void configureInputOnPin(gpio_num_t pin)
     gpio_glitch_filter_handle_t glitch_handle;
     ESP_ERROR_CHECK(gpio_new_pin_glitch_filter(&glitch_filter, &glitch_handle));
     ESP_ERROR_CHECK(gpio_glitch_filter_enable(glitch_handle));
-    ESP_ERROR_CHECK(gpio_isr_handler_add(pin, gpio_interrupt_handler, (void*) pin));
+    ESP_ERROR_CHECK(gpio_isr_handler_add(pin, gpio_interrupt_handler, (void *)(uintptr_t)pin));
 }
 
 void restoreDisplayMode()
 {
-    NvsDisplayMode displayMode;
-    esp_err_t err = nvs_open("storage", NVS_READWRITE, &display_mode_nvs_handle);
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open("storage", NVS_READWRITE, &handle);
+    uint32_t nvs_display_mode = 0;
     if (err)
     {
         ESP_LOGE("DISPLAY MODE", "Failed to open nvs handle for display mode, %s", esp_err_to_name(err));
     }
+    else
+    {
+        err = nvs_get_u32(handle, "display_mode", &nvs_display_mode);
+        nvs_close(handle);
+    }
 
-    uint32_t nvs_display_mode;
-    err = nvs_get_u32(display_mode_nvs_handle, "display_mode", &nvs_display_mode);
-    nvs_close(display_mode_nvs_handle);
+    DisplayMode mode = DisplayMode::DASH_MOUNT;
+    OilPressureMode oilp = OilPressureMode::OILP_0;
     if (err == ESP_OK) {
-        displayMode = *reinterpret_cast<NvsDisplayMode*>(&nvs_display_mode);
-        if (displayMode.displayMode > STEERING_WHEEL_MOUNT || displayMode.oilpressureMode > OILP_1) {
+        mode = display_mode_of(nvs_display_mode);
+        oilp = oil_pressure_mode_of(nvs_display_mode);
+        if (mode > DisplayMode::STEERING_WHEEL_MOUNT || oilp > OilPressureMode::OILP_1) {
             ESP_LOGW("DISPLAY MODE", "Unknown display mode. Revert to default");
-            displayMode.displayMode = DASH_MOUNT;
-            displayMode.oilpressureMode = OILP_0;
-            set_nvs_display_mode(displayMode);
+            mode = DisplayMode::DASH_MOUNT;
+            oilp = OilPressureMode::OILP_0;
+            set_nvs_display_mode(mode, oilp);
         } else {
             ESP_LOGI("DISPLAY MODE", "Display mode restored");
         }
     } else {
         ESP_LOGI("DISPLAY MODE", "No persisted display mode. Persisting default mode.");
-        displayMode.displayMode = DASH_MOUNT;
-        displayMode.oilpressureMode = OILP_0;
-        set_nvs_display_mode(displayMode);
+        set_nvs_display_mode(mode, oilp);
     }
-    atomic_display_mode = *reinterpret_cast<uint32_t *>(&displayMode);
+    atomic_display_mode = pack_display_mode(mode, oilp);
 }
 
 extern "C" void app_main(void)
@@ -207,11 +241,12 @@ extern "C" void app_main(void)
 
     switch (dataSource)
     {
-    case BLE:
+    case DataSource::BLE:
         ble_init();
         set_ble_notify_callback(notify_cb);
+        set_ble_disconnect_callback(ble_disconnected_cb);
         break;
-    case TWAI_SRC: {
+    case DataSource::TWAI: {
         twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
             (gpio_num_t)PIN_TWAI_TX, (gpio_num_t)PIN_TWAI_RX, TWAI_MODE_NORMAL);
         static const twai_timing_config_t kTiming125  = TWAI_TIMING_CONFIG_125KBITS();
@@ -236,7 +271,7 @@ extern "C" void app_main(void)
         xTaskCreatePinnedToCore(vTask_DataTwai, "twaiTask", 1024*4, NULL, tskIDLE_PRIORITY, NULL, CPU_CORE_0);
         break;
     }
-    case MOCK:
+    case DataSource::MOCK:
         xTaskCreatePinnedToCore(vTask_DataMock, "dataTask", 1024*4, NULL, tskIDLE_PRIORITY, NULL, CPU_CORE_0);
         break;
     }
@@ -259,36 +294,37 @@ dash_data_t dash_data;
 void vTask_LCD(void *pvParameters)
 {
 
-    while (3)
+    while (true)
     {
         vTaskDelay(10/portTICK_PERIOD_MS);
         DashData::dash_data_copy(dash_data_share, dash_data);
         DashData::clamp(&dash_data);
-        uint32_t displayModeRaw = atomic_display_mode;
-        NvsDisplayMode displayMode = *reinterpret_cast<NvsDisplayMode*>(&displayModeRaw);
+        const uint32_t rawMode = atomic_display_mode;
+        const DisplayMode mode = display_mode_of(rawMode);
+        const OilPressureMode oilp = oil_pressure_mode_of(rawMode);
         if (!is_connected)
         {
             ConnectingView(&sprite).render();
         }
         else
         {
-            switch (displayMode.displayMode) {
-                case DASH_MOUNT:
+            switch (mode) {
+                case DisplayMode::DASH_MOUNT:
                 {
                     DashMountedView view(&sprite);
-                    view.setOilP(static_cast<OilPressureMode>(displayMode.oilpressureMode));
+                    view.setOilP(oilp);
                     view.setInvertColor(invert_color);
                     view.render(&dash_data);
                 }
                 break;
-                case STEERING_WHEEL_MOUNT:
+                case DisplayMode::STEERING_WHEEL_MOUNT:
                 SteeringWheelMountedView(&sprite).render(&dash_data);
                 break;
             }
         }
         if (nvs_mode_changed) {
             nvs_mode_changed = false;
-            set_nvs_display_mode(displayMode);
+            set_nvs_display_mode(mode, oilp);
         }
         // Full-frame flush; blocks until the panel IO queue has taken it.
         sprite.flush(&display);
@@ -336,6 +372,15 @@ void vTask_DataTwai(void *pvParameter)
     }
 }
 
+// CAN IDs streamed by the CANMIM board (and expected on the wired
+// bus). The BLE filter setup in ble.cpp programs the CANMIM to
+// forward exactly these.
+static constexpr uint32_t kCanIdRpmThrottle = 0x40;
+static constexpr uint32_t kCanIdSteering = 0x138;
+static constexpr uint32_t kCanIdBrake = 0x139;
+static constexpr uint32_t kCanIdTemps = 0x345;
+static constexpr uint32_t kCanIdOilPressure = 0x662;
+
 // Shared CAN frame decode, used by both the BLE notification callback
 // and the TWAI receive task. payload points at 8 frame data bytes.
 void IRAM_ATTR decode_can_frame(uint32_t can_id, const uint8_t *payload)
@@ -343,25 +388,27 @@ void IRAM_ATTR decode_can_frame(uint32_t can_id, const uint8_t *payload)
     is_connected = true;
     switch (can_id)
     {
-    case 0x40:
-        dash_data_share.rpm = static_cast<uint16_t>(bitsToUIntLe((uint8_t *)payload, 16, 14));
+    case kCanIdRpmThrottle:
+        dash_data_share.rpm = static_cast<uint16_t>(bitsToUIntLe(payload, 16, 14));
         dash_data_share.throttle_per = ((int)*(payload + 4)) * 100 / 255;
         break;
-    case 0x138:
+    case kCanIdSteering:
         dash_data_share.steering = *(int16_t *)(payload + 2) / 10;
         break;
-    case 0x139:
+    case kCanIdBrake:
         dash_data_share.brake_per = ((int)*(payload + 5)) * 128 / 100;
         break;
-    case 0x345:
-        dash_data_share.oil_temp = ((int)*(payload + 3)) - 40;
-        dash_data_share.oil_temp = dash_data_share.oil_temp * 9 / 5 + 32;
-        dash_data_share.engine_coolant_temp = ((int)*(payload + 4)) - 40;
-        dash_data_share.engine_coolant_temp = dash_data_share.engine_coolant_temp * 9 / 5 + 32;
+    case kCanIdTemps: {
+        // The frame carries Celsius with a +40 offset; the dash shows F.
+        const int oil_temp_f = ((int)*(payload + 3) - 40) * 9 / 5 + 32;
+        const int coolant_temp_f = ((int)*(payload + 4) - 40) * 9 / 5 + 32;
+        dash_data_share.oil_temp = oil_temp_f;
+        dash_data_share.engine_coolant_temp = coolant_temp_f;
         break;
-    case 0x662:
-        dash_data_share.oil_pressure0 = static_cast<uint16_t>(bitsToUIntLe((uint8_t *)payload, 0, 16)) / 10;
-        dash_data_share.oil_pressure1 = static_cast<uint16_t>(bitsToUIntLe((uint8_t *)payload, 16, 16)) / 10;
+    }
+    case kCanIdOilPressure:
+        dash_data_share.oil_pressure0 = static_cast<uint16_t>(bitsToUIntLe(payload, 0, 16)) / 10;
+        dash_data_share.oil_pressure1 = static_cast<uint16_t>(bitsToUIntLe(payload, 16, 16)) / 10;
         break;
     }
 }
@@ -370,53 +417,60 @@ void IRAM_ATTR notify_cb(uint8_t *data, size_t len)
 {
     if (len < 12)
         return;
-    uint32_t can_id = *(uint32_t *)data;
-    uint8_t *payload = data + 4;
+    uint32_t can_id;
+    memcpy(&can_id, data, sizeof(can_id));
+    const uint8_t *payload = data + 4;
 
     decode_can_frame(can_id, payload);
 }
 
+// BLE link dropped: stop rendering live data and fall back to the
+// Connecting screen until frames arrive again (decode_can_frame sets
+// is_connected back to true on the first frame of the new link).
+void ble_disconnected_cb()
+{
+    is_connected = false;
+}
+
 void IRAM_ATTR gpio_interrupt_handler(void *args)
 {
-    uint32_t displayModeRaw = atomic_display_mode;
-    NvsDisplayMode displayMode = *reinterpret_cast<NvsDisplayMode*>(&displayModeRaw);
-    uint16_t pinNumber = (int)args;
-    {
-        if (pinNumber == PIN_BUTTON_MODE)
-        {
-            displayMode.displayMode++;
-            if (displayMode.displayMode > STEERING_WHEEL_MOUNT)
-                displayMode.displayMode = DASH_MOUNT;
-        }
-
-        if (pinNumber == PIN_BUTTON_OILP)
-        {
-            displayMode.oilpressureMode++;
-            if (displayMode.oilpressureMode > OILP_1)
-                displayMode.oilpressureMode = OILP_0;
-        }
-    }
-    atomic_display_mode = *reinterpret_cast<uint32_t *>(&displayMode);
+    const uint32_t pinNumber = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(args));
+    const uint32_t rawMode = atomic_display_mode;
+    DisplayMode mode = display_mode_of(rawMode);
+    OilPressureMode oilp = oil_pressure_mode_of(rawMode);
+    if (pinNumber == PIN_BUTTON_MODE)
+        mode = next_display_mode(mode);
+    if (pinNumber == PIN_BUTTON_OILP)
+        oilp = next_oil_pressure_mode(oilp);
+    atomic_display_mode = pack_display_mode(mode, oilp);
     nvs_mode_changed = true;
+}
+
+// Low-oil-pressure alarm: at or above kOilAlarmMinRpm, if the selected
+// sensor reads below kOilAlarmMinPressurePsi the dash flashes
+// (tick_timer_cb toggles invert_color; DashMountedView renders the
+// alarm highlight while it is set).
+static constexpr int kOilAlarmMinRpm = 3500;
+static constexpr int kOilAlarmMinPressurePsi = 35;
+
+static bool oil_pressure_alarm_active(OilPressureMode mode)
+{
+    if (dash_data_share.rpm < kOilAlarmMinRpm)
+        return false;
+    return mode == OilPressureMode::OILP_0
+               ? dash_data_share.oil_pressure0 < kOilAlarmMinPressurePsi
+               : dash_data_share.oil_pressure1 < kOilAlarmMinPressurePsi;
 }
 
 static void tick_timer_cb(void *arg)
 {
-    uint32_t displayModeRaw = atomic_display_mode;
-    NvsDisplayMode displayMode = *reinterpret_cast<NvsDisplayMode*>(&displayModeRaw);
-    if (dash_data_share.rpm >=3500) {
-        if (displayMode.oilpressureMode == OILP_0 && dash_data_share.oil_pressure0 <35) {
-            invert_color = !invert_color;
-            // TODO(buzzer): this flashing low-oil-pressure alarm is the
-            // hook point for the breakout board's buzzer. Once PIN_BUZZER
-            // (lcd.h) is assigned, sound the buzzer while the alarm is
-            // active. Nothing drives the buzzer yet.
-            return;
-        }
-        if (displayMode.oilpressureMode == OILP_1 && dash_data_share.oil_pressure1 <35) {
-            invert_color = !invert_color;
-            return;
-        }
+    if (oil_pressure_alarm_active(oil_pressure_mode_of(atomic_display_mode))) {
+        invert_color = !invert_color;
+        // TODO(buzzer): this flashing low-oil-pressure alarm is the
+        // hook point for the breakout board's buzzer. Once PIN_BUZZER
+        // (lcd.h) is assigned, sound the buzzer while the alarm is
+        // active. Nothing drives the buzzer yet.
+        return;
     }
     invert_color = false;
 }

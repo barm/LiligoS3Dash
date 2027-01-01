@@ -15,6 +15,17 @@ typedef struct {
     int steering;
 } dash_data_t;
 
+// Shared dash data and its concurrency pattern (there is deliberately
+// no mutex anywhere in this project):
+//   * dash_data_share (S3Dash.cpp) is the single shared instance, of
+//     this all-atomic type. Producers (BLE notify callback, TWAI task,
+//     mock task -- exactly one is compiled in per build) store fields
+//     individually; a frame's fields are not updated atomically as a
+//     group, and nothing may assume they are.
+//   * The LCD task is the only consumer: it snapshots the atomics into
+//     a plain dash_data_t with DashData::dash_data_copy(), then clamps
+//     and renders from the snapshot. Never clamp or render from the
+//     shared instance directly.
 typedef struct {
     std::atomic<int> rpm;
     std::atomic<int> oil_pressure0;
@@ -59,7 +70,7 @@ namespace DashData {
     RpmLevel calcRpmLevel(int rpm);
 }
 
-inline uint32_t bitsToUIntLe(uint8_t *payload, uint32_t bitOffset, uint32_t bitLength) {
+inline uint32_t bitsToUIntLe(const uint8_t *payload, uint32_t bitOffset, uint32_t bitLength) {
     uint32_t result = 0;
     if (bitOffset >= 64 || bitLength >32 || bitOffset + bitLength > 64)
         return 0;
@@ -67,7 +78,7 @@ inline uint32_t bitsToUIntLe(uint8_t *payload, uint32_t bitOffset, uint32_t bitL
     uint32_t endByte = (bitOffset+bitLength - 1) / 8;
     uint8_t mask = 0;
     int shift = 0;
-    for (int i = startByte; i <= endByte; i++ ) {
+    for (uint32_t i = startByte; i <= endByte; i++ ) {
         if (i == startByte) {
             mask = (1U << (8 - bitOffset % 8)) - 1;
             result |= (payload[i] >> (bitOffset % 8)) & mask;

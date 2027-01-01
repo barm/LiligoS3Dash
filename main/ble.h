@@ -18,11 +18,11 @@
 #include "esp_gatt_defs.h"
 #include "esp_bt_main.h"
 #include "esp_gatt_common_api.h"
-#include "esp_log.h"
-#include "freertos/FreeRTOS.h"
 
 void ble_init();
 
 void set_ble_notify_callback(void (*notify_func)(uint8_t *data, size_t len));
+
+void set_ble_disconnect_callback(void (*disconnect_func)());
 
 #endif
