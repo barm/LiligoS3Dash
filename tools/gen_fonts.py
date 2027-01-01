@@ -197,9 +197,32 @@ def main():
     # OilCan and Coolant are traced from reference pictograms
     # (extracted coverage in tools/ref/), not hand-drawn: the
     # hand-drawn versions kept missing the classic proportions.
+    def draw_prototipo(d):
+        # MOMO Prototipo-style wheel, per Brian's reference photos:
+        # thin rim, small hub, three narrow spokes (left, right,
+        # down) with round lightening holes.
+        S = lambda v: v * SS
+        cx, cy = 28, 21
+        d.ellipse([S(cx - 19), S(cy - 19), S(cx + 19), S(cy + 19)], fill=255)
+        d.ellipse([S(cx - 15.8), S(cy - 15.8), S(cx + 15.8), S(cy + 15.8)], fill=0)
+        # spokes (slight taper, hub to rim)
+        d.polygon([(S(cx - 3.2), S(cy - 2.6)), (S(cx - 16.5), S(cy - 2)),
+                   (S(cx - 16.5), S(cy + 2)), (S(cx - 3.2), S(cy + 2.6))], fill=255)
+        d.polygon([(S(cx + 3.2), S(cy - 2.6)), (S(cx + 16.5), S(cy - 2)),
+                   (S(cx + 16.5), S(cy + 2)), (S(cx + 3.2), S(cy + 2.6))], fill=255)
+        d.polygon([(S(cx - 2.6), S(cy + 3.2)), (S(cx - 2), S(cy + 16.5)),
+                   (S(cx + 2), S(cy + 16.5)), (S(cx + 2.6), S(cy + 3.2))], fill=255)
+        # hub
+        d.ellipse([S(cx - 4.4), S(cy - 4.4), S(cx + 4.4), S(cy + 4.4)], fill=255)
+        # lightening holes
+        for hx, hy, hr in [(-8.5, 0, 1.5), (-12.5, 0, 1.5), (8.5, 0, 1.5), (12.5, 0, 1.5),
+                           (0, 8.5, 1.5), (0, 12.3, 1.4)]:
+            d.ellipse([S(cx + hx - hr), S(cy + hy - hr),
+                       S(cx + hx + hr), S(cy + hy + hr)], fill=0)
+
     glyph_draws = ["ref:tools/ref/oilcan.pgm:width", draw_oil_temp,
                    "ref:tools/ref/coolant.pgm:height",
-                   "ref:tools/ref/steeringwheel.pgm:height", "pedals"]
+                   draw_prototipo, "pedals"]
     fa_font_cache = {}
 
     def fa_part(code, cell_h_design):
@@ -354,22 +377,26 @@ def main():
 
     vec_entries = []
     for gi, draw_fn in enumerate(glyph_draws):
-        if not (isinstance(draw_fn, str) and draw_fn.startswith("ref:")):
+        is_ref = isinstance(draw_fn, str) and draw_fn.startswith("ref:")
+        if not is_ref and draw_fn is not draw_prototipo:
             vec_entries.append(None)
             continue
         canvas = Image.new("L", (56 * SS, 42 * SS), 0)
-        _, ref_path, fit = draw_fn.split(":")
-        ref = Image.open(ref_path).convert("L")
-        scale = (52 * SS) / ref.width if fit == "width" else (41 * SS) / ref.height
-        ref = ref.resize((round(ref.width * scale), round(ref.height * scale)), Image.LANCZOS)
-        canvas.paste(ref, ((56 * SS - ref.width) // 2, (42 * SS - ref.height) // 2), ref)
+        if is_ref:
+            _, ref_path, fit = draw_fn.split(":")
+            ref = Image.open(ref_path).convert("L")
+            scale = (52 * SS) / ref.width if fit == "width" else (41 * SS) / ref.height
+            ref = ref.resize((round(ref.width * scale), round(ref.height * scale)), Image.LANCZOS)
+            canvas.paste(ref, ((56 * SS - ref.width) // 2, (42 * SS - ref.height) // 2), ref)
+        else:
+            draw_fn(ImageDraw.Draw(canvas))
         small = canvas.resize((56 * OUT, 42 * OUT), Image.LANCZOS)
         import numpy as _np
         field = _np.asarray(small).astype(float)
         # Per-glyph trace tuning: the oil can's spout notch is thin
         # and only separates at a higher threshold with a tighter
         # simplification; the coolant traces cleanly at defaults.
-        thresh, eps, min_area = (170, 1.0, 3) if gi == 0 else (110, 1.6, 6)
+        thresh, eps, min_area = (170, 1.0, 3) if gi == 0 else (110, 1.2, 4) if gi == 3 else (110, 1.6, 6)
         polys = [simplify(p, eps) for p in marching_squares(field, thresh)]
         polys = [p for p in polys if poly_area(p) > min_area]
         vec_entries.append(polys)

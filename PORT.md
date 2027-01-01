@@ -837,3 +837,9 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   steering-wheel (fill weight, MIT licensed), rendered to
   coverage in tools/ref/steeringwheel.pgm and traced to a
   vector like the others.
+- Steering wheel v2: Brian sent MOMO Prototipo photos -- the
+  Phosphor wheel's filled spoke band is wrong for it. New glyph
+  is drawn in the generator as a Prototipo: thin rim, small hub,
+  three narrow spokes (left/right/down) with lightening holes,
+  and traced to a vector like the others. The Phosphor PGM is
+  removed.
