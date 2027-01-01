@@ -805,3 +805,6 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   sent: waves are continuous with the bulb drawn over the top wave
   (not split segments), wavelength widened (~2.5 humps across),
   ticks lengthened.
+- Coolant fix: the top wave now crosses the bulb at its center
+  (it previously ran under the bulb's bottom edge -- verified in
+  the stored bitmap, not just the render).

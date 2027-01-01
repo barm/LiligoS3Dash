@@ -185,8 +185,8 @@ def main():
     def draw_coolant(d):
         # Two continuous waves; the thermometer is drawn over them
         # so its bulb overlaps the top wave (the classic symbol).
-        sine_wave(d, 31, 3, 45)
-        sine_wave(d, 36.5, 3, 45)
+        sine_wave(d, 28, 3, 45)    # crosses the bulb at its center
+        sine_wave(d, 37.5, 3, 45)
         thermometer(d, bulb_cy=28)
 
     glyph_draws = [draw_oil_can, draw_oil_temp, draw_coolant, None, "pedals"]
