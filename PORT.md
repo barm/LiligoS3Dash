@@ -800,3 +800,8 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
   wave is SPLIT around the bulb with a continuous wave below (v1
   had a ring thermometer and full-width waves). All three glyphs
   redrawn to match; oil temp reuses the same ticked thermometer.
+
+- Coolant refined against a photo of a real cluster warning Brian
+  sent: waves are continuous with the bulb drawn over the top wave
+  (not split segments), wavelength widened (~2.5 humps across),
+  ticks lengthened.

@@ -148,8 +148,8 @@ def main():
         S = lambda v: v * SS
         d.rounded_rectangle([S(cx - 1.7), S(top), S(cx + 1.7), S(bulb_cy)], radius=S(1.7), fill=255)
         d.ellipse([S(cx - bulb_r), S(bulb_cy - bulb_r), S(cx + bulb_r), S(bulb_cy + bulb_r)], fill=255)
-        for ty in (top + 5, top + 10.5, top + 16):
-            d.rounded_rectangle([S(cx + 1.2), S(ty), S(cx + 5.6), S(ty + 1.7)], radius=S(0.8), fill=255)
+        for ty in (top + 4.5, top + 10, top + 15.5):
+            d.rounded_rectangle([S(cx + 1.2), S(ty), S(cx + 6.4), S(ty + 1.8)], radius=S(0.9), fill=255)
 
     def drop(d, cx, top, h=9, w=5.5):
         S = lambda v: v * SS
@@ -159,7 +159,7 @@ def main():
         d.polygon([(S(cx), S(top))] + pts, fill=255)
         d.ellipse([S(cx - w / 2), S(top + h - w), S(cx + w / 2), S(top + h)], fill=255)
 
-    def sine_wave(d, y_base, x0, x1, amp=1.8, lam=11, width=2.2):
+    def sine_wave(d, y_base, x0, x1, amp=2, lam=17, width=2.2):
         S = lambda v: v * SS
         pts = [(S(x0 + t), S(y_base) - S(amp) * math.sin(2 * math.pi * t / lam))
                for t in [i * 0.5 for i in range(int((x1 - x0) * 2) + 1)]]
@@ -183,10 +183,11 @@ def main():
         drop(d, 35, 18, h=11, w=7)
 
     def draw_coolant(d):
-        thermometer(d)
-        sine_wave(d, 29.5, 2, 16.5)   # top wave, left of the bulb
-        sine_wave(d, 29.5, 31.5, 46)  # top wave, right of the bulb
-        sine_wave(d, 37, 4, 44)       # bottom wave, continuous
+        # Two continuous waves; the thermometer is drawn over them
+        # so its bulb overlaps the top wave (the classic symbol).
+        sine_wave(d, 31, 3, 45)
+        sine_wave(d, 36.5, 3, 45)
+        thermometer(d, bulb_cy=28)
 
     glyph_draws = [draw_oil_can, draw_oil_temp, draw_coolant, None, "pedals"]
     fa_font_cache = {}
