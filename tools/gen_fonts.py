@@ -142,14 +142,17 @@ def main():
     SS, OUT = 4, 2  # supersample factor, stored scale vs design units
     import math
 
-    def thermometer(d, cx=24, top=2, bulb_cy=27, bulb_r=5.5):
-        # The classic tell-tale thermometer: thin stem, solid bulb,
-        # three tick marks on the right of the stem.
+    def thermometer(d, cx=28, top=0.4, bulb_cy=29.7, bulb_r=5.3):
+        # Proportions measured from a photo of a real cluster's
+        # coolant tell-tale (ink 156x146): stem width 0.128 of ink
+        # width, bulb diameter 1.5x the stem, ticks protruding
+        # 1.55 stem-widths at 0.185 / 0.35 / 0.49 of ink height,
+        # bulb center at 0.712 of ink height.
         S = lambda v: v * SS
-        d.rounded_rectangle([S(cx - 1.7), S(top), S(cx + 1.7), S(bulb_cy)], radius=S(1.7), fill=255)
+        d.rounded_rectangle([S(cx - 2.5), S(top), S(cx + 2.5), S(bulb_cy)], radius=S(2.5), fill=255)
         d.ellipse([S(cx - bulb_r), S(bulb_cy - bulb_r), S(cx + bulb_r), S(bulb_cy + bulb_r)], fill=255)
-        for ty in (top + 4.5, top + 10, top + 15.5):
-            d.rounded_rectangle([S(cx + 1.2), S(ty), S(cx + 6.4), S(ty + 1.8)], radius=S(0.9), fill=255)
+        for ty in (top + 6.3, top + 13.1, top + 18.9):
+            d.rounded_rectangle([S(cx + 2), S(ty), S(cx + 13.5), S(ty + 2.6)], radius=S(1.3), fill=255)
 
     def drop(d, cx, top, h=9, w=5.5):
         S = lambda v: v * SS
@@ -159,9 +162,9 @@ def main():
         d.polygon([(S(cx), S(top))] + pts, fill=255)
         d.ellipse([S(cx - w / 2), S(top + h - w), S(cx + w / 2), S(top + h)], fill=255)
 
-    def sine_wave(d, y_base, x0, x1, amp=2, lam=17, width=2.2):
+    def sine_wave(d, y_base, x0, x1, amp=1.15, lam=16.7, width=2.2, phase=-0.05):
         S = lambda v: v * SS
-        pts = [(S(x0 + t), S(y_base) - S(amp) * math.sin(2 * math.pi * t / lam))
+        pts = [(S(x0 + t), S(y_base) - S(amp) * math.sin(2 * math.pi * t / lam + phase))
                for t in [i * 0.5 for i in range(int((x1 - x0) * 2) + 1)]]
         d.line(pts, fill=255, width=int(S(width)))
 
@@ -179,15 +182,17 @@ def main():
         drop(d, 50.5, 15, h=8.5, w=5.2)
 
     def draw_oil_temp(d):
-        thermometer(d, cx=19)
-        drop(d, 35, 18, h=11, w=7)
+        thermometer(d, cx=21, top=2, bulb_cy=31)
+        drop(d, 38, 20, h=11, w=7)
 
     def draw_coolant(d):
-        # Two continuous waves; the thermometer is drawn over them
-        # so its bulb overlaps the top wave (the classic symbol).
-        sine_wave(d, 28, 3, 45)    # crosses the bulb at its center
-        sine_wave(d, 37.5, 3, 45)
-        thermometer(d, bulb_cy=28)
+        # Two continuous waves spanning the full ink width; the
+        # thermometer is drawn over them so the top wave crosses
+        # the bulb at its center (measured: wave at 0.72 of ink
+        # height, bulb center 0.712). Lower wave at 0.925.
+        sine_wave(d, 30.1, 6, 50)
+        sine_wave(d, 39.0, 6, 50)
+        thermometer(d)
 
     glyph_draws = [draw_oil_can, draw_oil_temp, draw_coolant, None, "pedals"]
     fa_font_cache = {}

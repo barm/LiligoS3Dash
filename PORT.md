@@ -808,3 +808,10 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
 - Coolant fix: the top wave now crosses the bulb at its center
   (it previously ran under the bulb's bottom edge -- verified in
   the stored bitmap, not just the render).
+- Coolant measured from Brian's cluster photo and iterated
+  against it with a red/green overlay until the shapes tracked:
+  stem 0.128 of ink width, bulb 1.5x stem at 0.712 of ink height,
+  ticks at 0.185/0.35/0.49 protruding 1.55 stem-widths, waves
+  lambda 0.38W / amp 0.028H cresting behind the bulb center, top
+  wave at 0.72H, lower at ~0.94H with clear space under the bulb.
+  Final overlay IoU 0.68 against the (glow-blurred) photo.
