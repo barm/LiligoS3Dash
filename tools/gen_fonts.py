@@ -47,26 +47,21 @@ def rasterize(ttf_path, size, codes):
         ch = chr(code)
         adv = int(round(font.getlength(ch)))
         adv = max(adv, 2)
-        img = Image.new("1", (adv, cell_h), 0)
+        img = Image.new("L", (adv, cell_h), 0)
         draw = ImageDraw.Draw(img)
         # anchor "la": x = left bearing origin, y = top of ascender line,
         # so every glyph shares one baseline inside the cell.
-        draw.text((0, 0), ch, font=font, fill=1, anchor="la")
+        draw.text((0, 0), ch, font=font, fill=255, anchor="la")
         px = img.load()
         offsets.append(len(blob))
         widths.append(adv)
+        # Coverage packed 4 bits per pixel (16 AA levels), two pixels
+        # per byte, high nibble first; rows padded to a whole byte.
         for y in range(cell_h):
-            byte = 0
-            nbits = 0
-            for x in range(adv):
-                byte = (byte << 1) | (1 if px[x, y] else 0)
-                nbits += 1
-                if nbits == 8:
-                    blob.append(byte)
-                    byte = 0
-                    nbits = 0
-            if nbits:
-                blob.append(byte << (8 - nbits))
+            for x in range(0, adv, 2):
+                hi = px[x, y] >> 4
+                lo = (px[x + 1, y] >> 4) if x + 1 < adv else 0
+                blob.append((hi << 4) | lo)
     return cell_h, widths, offsets, blob
 
 

@@ -22,7 +22,7 @@ struct gfx_font_t {
     uint8_t height;            // glyph cell height in px at text size 1.0
     uint8_t first_char;
     uint8_t last_char;
-    const uint8_t *bitmaps;    // 1bpp, row-major, MSB first; per-glyph byte aligned
+    const uint8_t *bitmaps;    // 4bpp coverage (16 AA levels), row-major, high nibble first; per-glyph rows byte aligned
     const uint32_t *offsets;   // byte offset of each glyph in bitmaps (u32: the 147px hero font's blob exceeds 64K)
     const uint8_t *widths;     // bitmap width (px) of each glyph
     const uint8_t *advances;   // horizontal advance (px) of each glyph
@@ -96,6 +96,23 @@ private:
     {
         if ((unsigned)x < (unsigned)_width && (unsigned)y < (unsigned)_height)
             _buffer[y * _width + x] = color;
+    }
+    // Alpha-blend a pixel over the framebuffer (alpha 0..255) --
+    // the AA path for glyphs, lines and circles.
+    void blendPixel(int x, int y, uint16_t color, int alpha)
+    {
+        if ((unsigned)x >= (unsigned)_width || (unsigned)y >= (unsigned)_height || alpha <= 0)
+            return;
+        if (alpha >= 255) {
+            _buffer[y * _width + x] = color;
+            return;
+        }
+        const uint16_t bg = _buffer[y * _width + x];
+        const int ia = 255 - alpha;
+        const int r = (((color >> 11) & 0x1F) * alpha + ((bg >> 11) & 0x1F) * ia) / 255;
+        const int g = (((color >> 5) & 0x3F) * alpha + ((bg >> 5) & 0x3F) * ia) / 255;
+        const int b = ((color & 0x1F) * alpha + (bg & 0x1F) * ia) / 255;
+        _buffer[y * _width + x] = (uint16_t)((r << 11) | (g << 5) | b);
     }
     void drawGlyphBitmap(const gfx_font_t *font, int glyphIndex, int x, int y);
     int glyphAdvance(const gfx_font_t *font, char c) const;

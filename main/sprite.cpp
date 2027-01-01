@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 void Sprite::setBuffer(uint16_t *buffer, int width, int height)
 {
@@ -53,38 +54,109 @@ void Sprite::drawRect(int x, int y, int w, int h, uint16_t color)
 
 void Sprite::drawLine(int x0, int y0, int x1, int y1, uint16_t color)
 {
-    const int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-    const int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-    int err = dx + dy;
-    for (;;) {
-        drawPixel(x0, y0, color);
-        if (x0 == x1 && y0 == y1)
-            break;
-        const int e2 = 2 * err;
-        if (e2 >= dy) { err += dy; x0 += sx; }
-        if (e2 <= dx) { err += dx; y0 += sy; }
+    if (x0 == x1 || y0 == y1) {
+        // Axis-aligned: exact Bresenham (AA would only blur it).
+        const int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+        const int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+        int err = dx + dy;
+        for (;;) {
+            drawPixel(x0, y0, color);
+            if (x0 == x1 && y0 == y1)
+                break;
+            const int e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; }
+            if (e2 <= dx) { err += dx; y0 += sy; }
+        }
+        return;
+    }
+    // Xiaolin Wu's algorithm for diagonals.
+    const bool steep = abs(y1 - y0) > abs(x1 - x0);
+    if (steep) {
+        std::swap(x0, y0);
+        std::swap(x1, y1);
+    }
+    if (x0 > x1) {
+        std::swap(x0, x1);
+        std::swap(y0, y1);
+    }
+    auto fpart = [](float v) { return v - floorf(v); };
+    auto plot = [&](int px, int py, float alpha) {
+        if (alpha <= 0.0f)
+            return;
+        const int a = (int)lroundf(alpha * 255.0f);
+        if (steep)
+            blendPixel(py, px, color, a);
+        else
+            blendPixel(px, py, color, a);
+    };
+    const float dx = (float)(x1 - x0);
+    const float gradient = (float)(y1 - y0) / dx;
+    float intery;
+    {
+        const float xend = roundf((float)x0);
+        const float yend = y0 + gradient * (xend - x0);
+        const float xgap = 1.0f - fpart(x0 + 0.5f);
+        const int xpxl = (int)xend, ypxl = (int)floorf(yend);
+        plot(xpxl, ypxl, (1.0f - fpart(yend)) * xgap);
+        plot(xpxl, ypxl + 1, fpart(yend) * xgap);
+        intery = yend + gradient;
+    }
+    int xpxl2;
+    {
+        const float xend = roundf((float)x1);
+        const float yend = y1 + gradient * (xend - x1);
+        const float xgap = fpart(x1 + 0.5f);
+        xpxl2 = (int)xend;
+        const int ypxl = (int)floorf(yend);
+        plot(xpxl2, ypxl, (1.0f - fpart(yend)) * xgap);
+        plot(xpxl2, ypxl + 1, fpart(yend) * xgap);
+    }
+    const int xpxl1 = (int)roundf((float)x0);
+    for (int x = xpxl1 + 1; x < xpxl2; x++) {
+        plot(x, (int)floorf(intery), 1.0f - fpart(intery));
+        plot(x, (int)floorf(intery) + 1, fpart(intery));
+        intery += gradient;
     }
 }
 
 void Sprite::drawCircle(int cx, int cy, int r, uint16_t color)
 {
-    int x = r, y = 0, err = 1 - r;
-    while (x >= y) {
-        drawPixel(cx + x, cy + y, color);
-        drawPixel(cx - x, cy + y, color);
-        drawPixel(cx + x, cy - y, color);
-        drawPixel(cx - x, cy - y, color);
-        drawPixel(cx + y, cy + x, color);
-        drawPixel(cx - y, cy + x, color);
-        drawPixel(cx + y, cy - x, color);
-        drawPixel(cx - y, cy - x, color);
-        y++;
-        if (err < 0)
-            err += 2 * y + 1;
-        else {
-            x--;
-            err += 2 * (y - x) + 1;
-        }
+    if (r <= 0) {
+        drawPixel(cx, cy, color);
+        return;
+    }
+    // Antialiased: for each x, the true y is fractional; split
+    // coverage between the two nearest rows, mirrored to 8 octants.
+    for (int x = 0; x <= r; x++) {
+        const float yf = sqrtf((float)(r * r - x * x));
+        const int y = (int)yf;
+        const float f = yf - (float)y;
+        auto plot8 = [&](int px, int py, float alpha) {
+            if (alpha <= 0.0f)
+                return;
+            const int a = (int)lroundf(alpha * 255.0f);
+            blendPixel(cx + px, cy + py, color, a);
+            if (px != 0)
+                blendPixel(cx - px, cy + py, color, a);
+            if (py != 0) {
+                blendPixel(cx + px, cy - py, color, a);
+                if (px != 0)
+                    blendPixel(cx - px, cy - py, color, a);
+            }
+            if (px != py) {
+                blendPixel(cx + py, cy + px, color, a);
+                if (py != 0)
+                    blendPixel(cx - py, cy + px, color, a);
+                if (px != 0) {
+                    blendPixel(cx + py, cy - px, color, a);
+                    if (py != 0)
+                        blendPixel(cx - py, cy - px, color, a);
+                }
+            }
+        };
+        plot8(x, y, 1.0f - f);
+        if (f > 0.0f)
+            plot8(x, y + 1, f);
     }
 }
 
@@ -143,7 +215,7 @@ void Sprite::drawGlyphBitmap(const gfx_font_t *font, int glyphIndex, int x, int 
     const int gw = font->widths[glyphIndex];
     const int gh = font->height;
     const uint8_t *bits = font->bitmaps + font->offsets[glyphIndex];
-    const int rowBytes = (gw + 7) / 8;
+    const int rowBytes = (gw + 1) / 2; // 4bpp coverage, 2 px per byte
     const int dw = (int)lroundf(gw * _textSize);
     const int dh = (int)lroundf(gh * _textSize);
     for (int dy = 0; dy < dh; dy++) {
@@ -155,8 +227,12 @@ void Sprite::drawGlyphBitmap(const gfx_font_t *font, int glyphIndex, int x, int 
             int sx = (int)(dx / _textSize);
             if (sx >= gw)
                 sx = gw - 1;
-            if (row[sx >> 3] & (0x80 >> (sx & 7)))
+            const uint8_t packed = row[sx >> 1];
+            const int cov = (sx & 1) ? (packed & 0x0F) : (packed >> 4);
+            if (cov == 15)
                 drawPixel(x + dx, y + dy, _textColor);
+            else if (cov > 0)
+                blendPixel(x + dx, y + dy, _textColor, cov * 17);
         }
     }
 }

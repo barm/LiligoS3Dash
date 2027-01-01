@@ -737,3 +737,18 @@ changes; CMakeLists, run_host_check.sh and all includes updated.
 - Font options rendered (DejaVu vs Liberation Sans vs Noto Sans,
   same frame each): Brian picked DejaVu (Dec 31, 2026) -- which is
   what the tree already had, so no change was needed.
+
+## Antialiasing (Dec 31, 2026)
+
+- Fonts and icons are antialiased now. The generator rasterizes
+  glyphs in grayscale and packs 4-bit coverage (16 levels, two
+  pixels per byte, high nibble first); Sprite::drawGlyphBitmap
+  blends coverage over the framebuffer (blendPixel, RGB565 lerp).
+  Diagonal lines use Xiaolin Wu's algorithm and circles are drawn
+  with fractional-coverage rings; axis-aligned lines/rects stay
+  exact. Host check and the frame renderer run the same path.
+- More font options rendered for Brian (all verified tabular-digit
+  by advance measurement): Roboto Condensed, IBM Plex Sans, Noto
+  Sans Condensed, Noto Sans Mono. Barlow Semi Condensed and Saira
+  Condensed were measured PROPORTIONAL by default and dropped.
+  DejaVu remains in the tree until Brian picks.
