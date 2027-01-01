@@ -8,7 +8,7 @@ namespace {
 constexpr int kLabelHeight = 21;
 constexpr int kBoxPad = 4;
 constexpr int kGlyphSize = 19;
-constexpr int kGlyphGap = 5;
+constexpr int kGlyphGap = 8;
 constexpr int kBarLabelGap = 12; // extra space between the pedal label and its bar
 
 // Label row of a metric cell: glyph (if any) + label text. Returns
