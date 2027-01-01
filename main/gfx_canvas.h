@@ -1,0 +1,109 @@
+#ifndef S3DASH_GFX_CANVAS_H
+#define S3DASH_GFX_CANVAS_H
+
+// Minimal RGB565 framebuffer canvas replacing LovyanGFX.
+//
+// The S3Dash views only ever used a small slice of the LovyanGFX API
+// (fillScreen / fillRect / setColor / setTextColor / setFont / setTextSize /
+// drawString / drawRightString / drawCenterString / pushSprite). This class
+// implements exactly that slice against a caller-owned framebuffer so the
+// views render unchanged. Text uses two bitmap fonts generated from
+// DejaVu Sans (fonts_dejavu.h) plus a procedural 7-segment renderer that
+// stands in for LovyanGFX's Font7 (which only ever displays numbers here).
+
+#include <cstdint>
+#include <cstddef>
+#include <string>
+
+class Display;
+
+enum class GfxFontKind : uint8_t { BITMAP = 0, SEVEN_SEG = 1 };
+
+struct gfx_font_t {
+    GfxFontKind kind;
+    uint8_t height;            // glyph cell height in px at text size 1.0
+    uint8_t first_char;
+    uint8_t last_char;
+    const uint8_t *bitmaps;    // 1bpp, row-major, MSB first; per-glyph byte aligned
+    const uint16_t *offsets;   // byte offset of each glyph in bitmaps
+    const uint8_t *widths;     // bitmap width (px) of each glyph
+    const uint8_t *advances;   // horizontal advance (px) of each glyph
+};
+
+namespace fonts {
+    extern const gfx_font_t DejaVu18;  // defined in fonts_dejavu.h
+    extern const gfx_font_t DejaVu12;  // defined in fonts_dejavu.h
+    extern const gfx_font_t Font7;     // procedural 7-segment, defined in gfx_canvas.cpp
+}
+
+class Sprite
+{
+public:
+    Sprite() = default;
+
+    // Attach the framebuffer (RGB565, row-major, width*height pixels).
+    // The buffer is owned by the caller (PSRAM in the firmware).
+    void setBuffer(uint16_t *buffer, int width, int height);
+    uint16_t *buffer() { return _buffer; }
+    int width() const { return _width; }
+    int height() const { return _height; }
+
+    void fillScreen(uint16_t color);
+    void fillRect(int x, int y, int w, int h, uint16_t color);
+    // LovyanGFX-style overload: fills with the color last passed to setColor().
+    void fillRect(int x, int y, int w, int h) { fillRect(x, y, w, h, _drawColor); }
+    void setColor(uint16_t color) { _drawColor = color; }
+
+    // Accepts either an RGB565 value (uint16_t, e.g. Color::COLOR_WHITE) or
+    // a 24-bit RGB888 value (e.g. 0xFFFFFF), like the LovyanGFX overloads did.
+    template <typename T>
+    void setTextColor(T color)
+    {
+        if constexpr (sizeof(T) <= 2)
+            _textColor = (uint16_t)color;
+        else
+            _textColor = rgb888to565((uint32_t)color);
+    }
+
+    void setFont(const gfx_font_t *font) { _font = font; }
+    void setTextSize(float size) { _textSize = size; }
+
+    int textWidth(const char *text);
+    void drawString(const char *text, int x, int y);
+    void drawRightString(const char *text, int x, int y);
+    void drawCenterString(const char *text, int x, int y);
+
+    // Helpers carried over from the old LGFX_Sprite subclass (sprite.h).
+    void progressBarFromBottom(int x, int y, int width, int height, double percent, uint16_t color);
+    void progressBarFromLeft(int x, int y, int width, int height, double percent, uint16_t color);
+    void drawRightNumber(int value, int x, int y) { drawRightString(std::to_string(value).c_str(), x, y); }
+
+    // Push the whole framebuffer to the panel (replaces pushSprite).
+    void flush(Display *display);
+
+private:
+    static uint16_t rgb888to565(uint32_t rgb)
+    {
+        return (uint16_t)(((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F));
+    }
+
+    void drawPixel(int x, int y, uint16_t color)
+    {
+        if ((unsigned)x < (unsigned)_width && (unsigned)y < (unsigned)_height)
+            _buffer[y * _width + x] = color;
+    }
+    void drawGlyphBitmap(const gfx_font_t *font, int glyphIndex, int x, int y);
+    void drawSevenSegChar(char c, int x, int y);
+    int glyphAdvance(const gfx_font_t *font, char c) const;
+    int scaledAdvance(const gfx_font_t *font, char c) const;
+
+    uint16_t *_buffer = nullptr;
+    int _width = 0;
+    int _height = 0;
+    uint16_t _drawColor = 0xFFFF;
+    uint16_t _textColor = 0xFFFF;
+    const gfx_font_t *_font = nullptr;
+    float _textSize = 1.0f;
+};
+
+#endif

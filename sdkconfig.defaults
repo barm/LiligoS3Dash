@@ -4,6 +4,16 @@
 CONFIG_IDF_TARGET="esp32s3"
 CONFIG_FREERTOS_HZ=1000
 
+# T-Display-S3 Long: 16MB flash, 8MB octal PSRAM (framebuffer lives there).
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+# Console on native USB. UART0 (GPIO43/44) is wired to the CAN breakout
+# board on the Long, so it cannot double as the console.
+CONFIG_ESP_CONSOLE_USB_CDC=y
+
 CONFIG_BT_ENABLED=y
 CONFIG_BT_BLE_42_FEATURES_SUPPORTED=y
 CONFIG_BT_BLUEDROID_PINNED_TO_CORE_0=y

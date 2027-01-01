@@ -7,6 +7,7 @@ ConnectingView::ConnectingView(Sprite *renderOn)
 
 void ConnectingView::render()
 {
+    sprite->fillScreen(0);
     sprite->setTextColor(Color::COLOR_WHITE);
     sprite->setTextColor(0xFFFFFF);
     sprite->setFont(&fonts::DejaVu18);

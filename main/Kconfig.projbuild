@@ -1,0 +1,41 @@
+menu "S3Dash"
+
+choice S3DASH_DATA_SOURCE
+    prompt "Dash data source"
+    default S3DASH_DATA_SOURCE_BLE
+    help
+        Where the dash gets its CAN data from.
+
+    config S3DASH_DATA_SOURCE_BLE
+        bool "BLE from CANMIM board"
+        help
+            The stock setup: S3Dash is a BLE client of the CANMIM
+            board (service 0x1FF8, characteristics 0x0001/0x0002).
+
+    config S3DASH_DATA_SOURCE_TWAI
+        bool "Wired CAN via breakout board (TWAI)"
+        help
+            The breakout board's CAN transceiver feeds the ESP32-S3
+            TWAI controller directly (TX=GPIO43, RX=GPIO44 on the
+            T-Display-S3 Long's TX/RX connector). No CANMIM board and
+            no BLE involved.
+
+    config S3DASH_DATA_SOURCE_MOCK
+        bool "Driving simulation (bench testing)"
+        help
+            No CAN hardware at all: a built-in state machine simulates
+            driving around -- cold start, warm-up, acceleration runs
+            through the gears, corners, cruise -- so every value on
+            screen moves. For bench testing the display only.
+
+endchoice
+
+config S3DASH_TWAI_BITRATE_KBPS
+    int "TWAI (wired CAN) bitrate in kbit/s"
+    default 500
+    range 125 1000
+    help
+        CAN bus bitrate for the wired TWAI data source. 500 kbit/s is
+        the usual rate for the car's CAN bus this dash reads.
+
+endmenu
