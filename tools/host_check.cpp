@@ -383,6 +383,17 @@ int main()
         CHECK(atMax.second > atMax.first, "dot at +150: left %d right %d", atMax.first, atMax.second);
         CHECK(beyond.first + beyond.second == 0, "dot past the end still shows %d px", beyond.first + beyond.second);
 
+        // No size hangs the number fitting, however little room there is.
+        for (int w = 0; w <= 220; w += 4)
+            for (int h = 0; h <= 120; h += 8) {
+                dash_data_t sd{};
+                sd.steering = -888;
+                BubbleLevelGauge bg("STEER", nullptr, Metric::Steering, Glyph::SteeringWheel, -180, 180, 1);
+                NumericGauge ng("ECT ", "F", Metric::CoolantTemp, Glyph::Coolant);
+                bg.draw(&sprite, {0, 0, w, h}, sd);
+                ng.draw(&sprite, {0, 0, w, h}, sd);
+            }
+
         // Round corners: empty at the very corner, and the four match.
         {
             dash_data_t pd{};

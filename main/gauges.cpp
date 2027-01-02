@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -192,9 +193,13 @@ const DigitInk &digitInk()
     return ink;
 }
 
-// The largest scale at which the ink of `widest` fits `zone`.
+// The largest scale at which the ink of `widest` fits `zone`, 0 if the
+// zone is too small for a readable number.
 float fitScale(Sprite *sprite, const char *widest, Rect zone)
 {
+    constexpr int kSmallest = 8; // px
+    if (zone.h < kSmallest || zone.w < kSmallest * (int)strlen(widest))
+        return 0;
     const DigitInk &ink = digitInk();
     sprite->setFont(&fonts::RobotoBoldValues);
     sprite->setTextSize(1.0f);
@@ -214,6 +219,8 @@ void drawValueFit(Sprite *sprite, const char *text, const char *widest, Rect zon
 {
     const DigitInk &ink = digitInk();
     const float scale = fitScale(sprite, widest, zone);
+    if (scale <= 0)
+        return;
     sprite->setTextSize(scale);
     const float inkH = (ink.bottom - ink.top) * scale;
     const int y = zone.y + (int)lroundf((zone.h - inkH) / 2 - ink.top * scale);
