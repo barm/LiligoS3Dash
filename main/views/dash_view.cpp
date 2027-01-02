@@ -12,23 +12,16 @@ namespace {
 
 constexpr uint16_t kDividerColor = Color::COLOR_GRAY_MID;
 
-constexpr int kDividerWidth = 2;
-
-// Dividers sit in the middle of the flex gaps and run edge to edge:
-// verticals the full panel height, horizontals the full column width
-// (extending into the gaps so they meet the verticals and the panel
-// edges, forming one continuous grid).
+// Cells touch the dividers and the panel edges; the gauges inside keep
+// kDashPad clear on every side.
 void verticalDivider(Sprite *sprite, Rect left)
 {
-    sprite->fillRect(left.right() + (kDashColumnGap - kDividerWidth) / 2, 0,
-                     kDividerWidth, LCD_V_RES, kDividerColor);
+    sprite->fillRect(left.right(), 0, kDashDivider, LCD_V_RES, kDividerColor);
 }
 
 void horizontalDivider(Sprite *sprite, Rect above)
 {
-    const int reach = (kDashColumnGap - kDividerWidth) / 2;
-    sprite->fillRect(above.x - reach, above.bottom() + (kDashRowGap - kDividerWidth) / 2,
-                     above.w + 2 * reach, kDividerWidth, kDividerColor);
+    sprite->fillRect(above.x, above.bottom(), above.w, kDashDivider, kDividerColor);
 }
 
 } // namespace
@@ -43,13 +36,13 @@ void DashView::render(dash_data_t *dash_data)
     // Root row: three columns across the panel.
     Rect cols[3];
     const FlexItem rootItems[3] = { {kDashHeroWidth, 0}, {kDashMiddleWidth, 0}, {0, 1} };
-    flex_layout({0, 0, LCD_H_RES, LCD_V_RES}, FlexDir::Row, 2, kDashColumnGap, rootItems, 3, cols);
+    flex_layout({0, 0, LCD_H_RES, LCD_V_RES}, FlexDir::Row, 0, kDashDivider, rootItems, 3, cols);
 
     // Middle and right columns: two equal cells each.
     Rect midCells[2], rightCells[2];
     const FlexItem stackItems[2] = { {0, 1}, {0, 1} };
-    flex_layout(cols[1], FlexDir::Column, 0, kDashRowGap, stackItems, 2, midCells);
-    flex_layout(cols[2], FlexDir::Column, 0, kDashRowGap, stackItems, 2, rightCells);
+    flex_layout(cols[1], FlexDir::Column, 0, kDashDivider, stackItems, 2, midCells);
+    flex_layout(cols[2], FlexDir::Column, 0, kDashDivider, stackItems, 2, rightCells);
 
     const bool all = repaintAll;
     repaintAll = false;

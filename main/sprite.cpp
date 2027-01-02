@@ -59,7 +59,7 @@ int Sprite::glyphAdvance(const gfx_font_t *font, char c) const
         return 0;
     unsigned char uc = (unsigned char)c;
     if (uc < font->first_char || uc > font->last_char)
-        uc = ' ';
+        uc = font->first_char; // a space, except in the values font
     return font->advances[uc - font->first_char];
 }
 
@@ -171,7 +171,7 @@ void Sprite::drawString(const char *text, int x, int y)
     for (const char *p = text; *p; p++) {
         unsigned char uc = (unsigned char)*p;
         if (uc < _font->first_char || uc > _font->last_char)
-            uc = ' ';
+            uc = _font->first_char;
         drawGlyphBitmap(_font, uc - _font->first_char, cx, y);
         cx += scaledAdvance(_font, *p);
     }

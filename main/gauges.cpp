@@ -10,12 +10,11 @@ namespace {
 // Labels use the 48px font scaled down: it stays sharp, and the size can
 // suit each board (kDashLabelSize, display.h).
 constexpr float kLabelScale = kDashLabelSize / 48.0f;
-constexpr int kLabelHeight = kDashLabelSize + 2;
 constexpr int kLabelInkCenter = kDashLabelSize * 23 / 48; // the font's capitals: ink rows 9-37
-constexpr int kBoxPad = 4;
+constexpr int kBoxPad = kDashPad;
 constexpr int kGlyphSize = kDashLabelSize;
 constexpr int kGlyphGap = 8;
-constexpr int kBarLabelGap = 12; // extra space between the pedal label and its bar
+constexpr int kVialHeight = 16;
 
 // Ink span of a glyph drawn at slot x with the given size: {left
 // offset, width} in px, from the generator's measured ink boxes in
@@ -65,36 +64,66 @@ Rect labelRow(Sprite *sprite, Rect box, Glyph glyph, const char *label,
     }
     if (endX)
         *endX = textX + sprite->textWidth(label) + (label2 ? sprite->textWidth(label2) : 0);
-    return rect_below(inner, kLabelHeight);
+    return rect_below(inner, kDashLabelSize, kBoxPad);
 }
 
-// The scale drawValueFit would use for `text` in `zone`.
-float fitScale(Sprite *sprite, const gfx_font_t *font, const char *text, Rect zone)
+// Where the digits' ink sits in their cells: the font leaves room above,
+// below and beside it that must not count as padding.
+struct DigitInk {
+    int top = 255, bottom = 0;   // rows, bottom exclusive
+    int left = 255, right = 255; // smallest empty margin of any digit
+};
+
+const DigitInk &digitInk()
 {
-    sprite->setFont(font);
-    sprite->setTextSize(1.0f);
-    return std::min((float)zone.w / sprite->textWidth(text), (float)zone.h / font->height);
+    static const DigitInk ink = [] {
+        DigitInk m;
+        const gfx_font_t &f = fonts::RobotoBoldValues;
+        for (char c = '0'; c <= '9'; c++) {
+            const int i = c - f.first_char, w = f.widths[i];
+            const uint8_t *bits = f.bitmaps + f.offsets[i];
+            for (int y = 0; y < f.height; y++)
+                for (int x = 0; x < w; x++) {
+                    const uint8_t two = bits[y * ((w + 1) / 2) + x / 2];
+                    if (!(x & 1 ? two & 0x0F : two >> 4))
+                        continue;
+                    m.top = std::min(m.top, y);
+                    m.bottom = std::max(m.bottom, y + 1);
+                    m.left = std::min(m.left, x);
+                    m.right = std::min(m.right, w - 1 - x);
+                }
+        }
+        return m;
+    }();
+    return ink;
 }
 
-// Draw text right-aligned in the zone, scaled down to fit the zone's
-// width and height (never above maxScale). The cell is vertically
-// centered in the zone, or pinned to its top when topAlign is set.
-void drawValueFit(Sprite *sprite, const gfx_font_t *font, const char *text,
-                  Rect zone, float maxScale, bool topAlign = false)
+// The largest scale at which the ink of `widest` fits `zone`.
+float fitScale(Sprite *sprite, const char *widest, Rect zone)
 {
-    sprite->setFont(font);
+    const DigitInk &ink = digitInk();
+    sprite->setFont(&fonts::RobotoBoldValues);
     sprite->setTextSize(1.0f);
-    float scale = maxScale;
-    const int w1 = sprite->textWidth(text);
-    if (w1 > 0 && w1 * scale > (float)zone.w)
-        scale = (float)zone.w / (float)w1;
-    const float hScale = (float)zone.h / (float)font->height;
-    if (hScale < scale)
-        scale = hScale;
+    float scale = std::min((float)zone.w / (sprite->textWidth(widest) - ink.left - ink.right),
+                           (float)zone.h / (ink.bottom - ink.top));
+    // Each digit's advance is rounded to whole pixels; take that back.
+    for (;; scale *= 0.995f) {
+        sprite->setTextSize(scale);
+        if (sprite->textWidth(widest) - (int)((ink.left + ink.right) * scale) <= zone.w)
+            return scale;
+    }
+}
+
+// Draw a number with its ink against the right edge of the zone and
+// centered in its height. Sized for `widest`, so it never changes size.
+void drawValueFit(Sprite *sprite, const char *text, const char *widest, Rect zone)
+{
+    const DigitInk &ink = digitInk();
+    const float scale = fitScale(sprite, widest, zone);
     sprite->setTextSize(scale);
-    const int cellH = (int)lroundf(font->height * scale);
-    const int y = topAlign ? zone.y : zone.y + (zone.h - cellH) / 2;
-    sprite->drawRightString(text, zone.right(), y);
+    const float inkH = (ink.bottom - ink.top) * scale;
+    const int y = zone.y + (int)lroundf((zone.h - inkH) / 2 - ink.top * scale);
+    sprite->drawRightString(text, zone.right() + (int)(ink.right * scale), y);
 }
 
 } // namespace
@@ -193,7 +222,9 @@ void NumericGauge::paint(Sprite *sprite, Rect box)
     // Unit follows the name with no parentheses, in dark gray.
     Rect zone = labelRow(sprite, box, glyph, labelText(), unit, Color::COLOR_GRAY_MID);
     if (highlight) {
-        sprite->fillRect(zone.x, zone.y, zone.w, zone.h, Color::COLOR_YELLOW);
+        // Everything under the label, so the padding is yellow too.
+        const int top = zone.y - kBoxPad;
+        sprite->fillRect(box.x, top, box.w, box.bottom() - top, Color::COLOR_YELLOW);
         sprite->setTextColor(Color::COLOR_RED);
     } else {
         switch (threshold_state(thresholds, value)) {
@@ -202,7 +233,7 @@ void NumericGauge::paint(Sprite *sprite, Rect box)
         case GaugeState::Normal: sprite->setTextColor(Color::COLOR_WHITE); break;
         }
     }
-    drawValueFit(sprite, font, std::to_string(value).c_str(), zone, maxScale);
+    drawValueFit(sprite, std::to_string(value).c_str(), "888", zone);
 }
 
 bool BubbleLevelGauge::update(const dash_data_t &data)
@@ -215,25 +246,24 @@ bool BubbleLevelGauge::update(const dash_data_t &data)
 
 void BubbleLevelGauge::paint(Sprite *sprite, Rect box)
 {
+    static constexpr char kWidest[] = "-888";
     changed = false;
     int labelEnd = 0;
     Rect zone = labelRow(sprite, box, glyph, label, unit, Color::COLOR_GRAY_MID, &labelEnd);
 
-    // Zone splits into the numeric value (grows) over the vial (16px).
-    Rect rows[2];
-    const FlexItem rowItems[2] = { {0, 1}, {16, 0} };
-    flex_layout(zone, FlexDir::Column, 0, 6, rowItems, 2, rows);
-    // In a wide, short cell the value is larger beside the label than
-    // under it. Decided on the widest value, so it never jumps.
-    const int top = box.y + kBoxPad, left = labelEnd + kGlyphGap;
-    const Rect beside = { left, top, rows[0].right() - left, rows[0].bottom() - top };
-    const bool useBeside = fitScale(sprite, font, "-888", beside) > fitScale(sprite, font, "-888", rows[0]);
+    // The value sits above the vial, under the label or, where that
+    // makes it larger, beside it.
+    const Rect inner = rect_inset(box, kBoxPad);
+    const Rect vial = { inner.x, inner.bottom() - kVialHeight, inner.w, kVialHeight };
+    const int valueBottom = vial.y - kBoxPad, left = labelEnd + kBoxPad;
+    const Rect under = { zone.x, zone.y, zone.w, valueBottom - zone.y };
+    const Rect beside = { left, inner.y, inner.right() - left, valueBottom - inner.y };
+    const bool useBeside = fitScale(sprite, kWidest, beside) > fitScale(sprite, kWidest, under);
     sprite->setTextColor(Color::COLOR_WHITE);
-    drawValueFit(sprite, font, std::to_string(value).c_str(), useBeside ? beside : rows[0], maxScale, true);
+    drawValueFit(sprite, std::to_string(value).c_str(), kWidest, useBeside ? beside : under);
 
     // The vial: 2px outline plus a single 2px center line (zero
     // mark) -- 1px lines wash out on the real panel.
-    Rect vial = rows[1];
     sprite->fillRect(vial.x, vial.y, vial.w, 2, Color::COLOR_GRAY_DARK);
     sprite->fillRect(vial.x, vial.bottom() - 2, vial.w, 2, Color::COLOR_GRAY_DARK);
     sprite->fillRect(vial.x, vial.y, 2, vial.h, Color::COLOR_GRAY_DARK);
@@ -257,8 +287,7 @@ bool PedalGauge::update(const dash_data_t &data)
 void PedalGauge::paint(Sprite *sprite, Rect box)
 {
     changed = false;
-    Rect bar = labelRow(sprite, box, Glyph::Pedals, "PEDALS", nullptr, 0);
-    bar = rect_below(bar, kBarLabelGap); // breathing room under the label
+    const Rect bar = labelRow(sprite, box, Glyph::Pedals, "PEDALS", nullptr, 0);
     sprite->fillRect(bar.x, bar.y, bar.w, bar.h, Color::COLOR_GRAY_DARK);
     sprite->progressBarFromLeft(bar.x, bar.y, bar.w, bar.h,
                                 (double)throttle / 100, Color::COLOR_WHITE);

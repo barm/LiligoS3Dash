@@ -73,8 +73,9 @@ public:
     }
 };
 
-// Label + one big number, fit-scaled into the box's value zone.
-// Used for OILP (hero font), OILT, ECT and STEER.
+// Label + one big number, sized so three digits fill the box under
+// the label.
+// Used for OILP, OILT, ECT and STEER.
 class NumericGauge : public Gauge
 {
 public:
@@ -82,10 +83,9 @@ public:
     // is drawn after it in gray, without parentheses ("OILT F").
     // smoothWindow > 1 runs the value through a moving average.
     NumericGauge(const char *label, const char *unit, Metric metric, Glyph glyph,
-                 const gfx_font_t *font, float maxScale,
                  Thresholds thresholds = {}, int smoothWindow = 1)
-        : label(label), unit(unit), metric(metric), glyph(glyph), font(font),
-          maxScale(maxScale), thresholds(thresholds), filter(smoothWindow)
+        : label(label), unit(unit), metric(metric), glyph(glyph),
+          thresholds(thresholds), filter(smoothWindow)
     {
     }
 
@@ -117,8 +117,6 @@ private:
     const char *unit;
     Metric metric;
     Glyph glyph;
-    const gfx_font_t *font;
-    float maxScale;
     Thresholds thresholds;
     MovingAverage filter;
     OilPressureMode oilMode = OilPressureMode::OILP_0;
@@ -135,11 +133,11 @@ class BubbleLevelGauge : public Gauge
 {
 public:
     BubbleLevelGauge(const char *label, const char *unit, Metric metric, Glyph glyph,
-                     int minValue, int maxValue, const gfx_font_t *font, float maxScale,
+                     int minValue, int maxValue,
                      int smoothWindow = 1)
         : label(label), unit(unit), metric(metric), glyph(glyph),
-          minValue(minValue), maxValue(maxValue), font(font),
-          maxScale(maxScale), filter(smoothWindow)
+          minValue(minValue), maxValue(maxValue),
+          filter(smoothWindow)
     {
     }
 
@@ -154,8 +152,6 @@ private:
     bool changed = true;
     int value = 0;
     int minValue, maxValue;
-    const gfx_font_t *font;
-    float maxScale;
     MovingAverage filter;
 };
 

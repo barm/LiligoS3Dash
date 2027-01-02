@@ -75,10 +75,10 @@ int main()
     CHECK(sprite.textWidth("123") == 39, "RobotoBold48 x0.55 width for '123' = %d, want 39", sprite.textWidth("123"));
     sprite.setTextSize(0.5f);
     CHECK(sprite.textWidth("-450") == 44, "RobotoBold48 x0.5 width for '-450' = %d, want 44", sprite.textWidth("-450"));
-    sprite.setFont(&fonts::RobotoBold148);
+    sprite.setFont(&fonts::RobotoBoldValues);
     sprite.setTextSize(1);
-    CHECK(sprite.textWidth("74") == 144, "RobotoBold148 width for '74' = %d, want 144", sprite.textWidth("74"));
-    CHECK(sprite.textWidth("100") == 216, "RobotoBold148 width for '100' = %d, want 216", sprite.textWidth("100"));
+    CHECK(sprite.textWidth("74") == 212, "RobotoBoldValues width for '74' = %d, want 212", sprite.textWidth("74"));
+    CHECK(sprite.textWidth("100") == 318, "RobotoBoldValues width for '100' = %d, want 318", sprite.textWidth("100"));
 
     // --- flex layout ---
     {
@@ -271,8 +271,7 @@ int main()
         }
 
         sprite.fillScreen(0);
-        NumericGauge gauge("TEST ", "F", Metric::OilTemp, Glyph::OilTemp,
-                           &fonts::RobotoBold48, 2.0f);
+        NumericGauge gauge("TEST ", "F", Metric::OilTemp, Glyph::OilTemp);
         gauge.draw(&sprite, {0, 0, 250, 176}, d);
         int n = 0;
         for (int i = 0; i < LCD_H_RES * LCD_V_RES; i++)
@@ -307,8 +306,7 @@ int main()
         ma.reset();
         CHECK(ma.push(50) == 50 && ma.push(70) == 60, "ma reset forgets old samples");
         {
-            NumericGauge oil("OILP", "PSI", Metric::OilPressure, Glyph::None, &fonts::RobotoBold148, 1.0f,
-                             {}, kOilSmoothFrames);
+            NumericGauge oil("OILP", "PSI", Metric::OilPressure, Glyph::None, {}, kOilSmoothFrames);
             dash_data_t o{};
             o.oil_pressure0 = 40;
             o.oil_pressure1 = 80;
@@ -334,6 +332,35 @@ int main()
         CHECK(bubble_center_x(0, 100, 10, -720, 720, 720) == 95, "bubble max");
         CHECK(bubble_center_x(0, 100, 10, -720, 720, 9999) == 95, "bubble clamp");
 
+        // Three digits fill their cell: kDashPad clear on both sides,
+        // and above and below unless the width is what limits it.
+        auto checkFill = [&](const char *name, int w, int h) {
+            int l = w, r = -1, t = h, b = -1;
+            for (int digit = 1; digit <= 9; digit++) { // each has its own shape
+                dash_data_t wide{};
+                wide.oil_temp = digit * 111;
+                sprite.fillScreen(0);
+                NumericGauge g("", nullptr, Metric::OilTemp, Glyph::None);
+                g.draw(&sprite, {0, 0, w, h}, wide);
+                for (int yy = 0; yy < LCD_V_RES; yy++)
+                    for (int xx = 0; xx < LCD_H_RES; xx++)
+                        if (fb[yy * LCD_H_RES + xx]) {
+                            l = std::min(l, xx); r = std::max(r, xx);
+                            t = std::min(t, yy); b = std::max(b, yy);
+                        }
+            }
+            const int left = l, right = w - 1 - r, bottom = h - 1 - b;
+            const int top = t - kDashPad - kDashLabelSize; // gap under the label
+            printf("%s: clear left %d right %d top %d bottom %d\n", name, left, right, top, bottom);
+            CHECK(left >= kDashPad - 1 && right >= kDashPad - 1 && top >= kDashPad - 1 && bottom >= kDashPad - 1,
+                  "%s: number too close to an edge", name);
+            CHECK(right <= kDashPad + 1, "%s: right padding %d", name, right);
+            CHECK(abs(top - bottom) <= 2, "%s: not centered, %d above %d below", name, top, bottom);
+            CHECK(left <= kDashPad + 3 || bottom <= kDashPad + 1, "%s: number could be larger", name);
+        };
+        checkFill("oil pressure", kDashHeroWidth, LCD_V_RES);
+        checkFill("temperature", kDashMiddleWidth, (LCD_V_RES - kDashDivider) / 2);
+
         // Bubble gauge renders, and the bubble follows the value:
         // white pixels in the vial row band, left half vs right half.
         auto vialWhite = [&](int steer) {
@@ -341,7 +368,7 @@ int main()
             sd.steering = steer;
             sprite.fillScreen(0);
             BubbleLevelGauge bg("STEER", nullptr, Metric::Steering, Glyph::SteeringWheel,
-                                -720, 720, &fonts::RobotoBold48, 2.0f, 1);
+                                -720, 720, 1);
             bg.draw(&sprite, {0, 0, 200, 85}, sd);
             int left = 0, right = 0;
             for (int yy = 60; yy < 85; yy++)

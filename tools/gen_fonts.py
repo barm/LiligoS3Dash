@@ -3,7 +3,7 @@
 
 Produces main/fonts_roboto.h with the Roboto fonts the dash uses
 (Roboto18 for the Connecting screen, RobotoBold48 labels,
-RobotoBold148 values) in the gfx_font_t format defined by
+RobotoBoldValues) in the gfx_font_t format defined by
 sprite.h, plus the Font Awesome icon set. Roboto's digits are tabular
 (uniform advance), so numeric readouts do not jitter as they change.
 
@@ -31,10 +31,11 @@ FIRST, LAST = 32, 126  # printable ASCII
 FONTS = [
     ("Roboto18", 16, "Roboto_400Regular.ttf"),
     ("RobotoBold48", 40, "Roboto_700Bold.ttf"),
-    # Hero value (OILP): 126pt -> 148px cell, so the number fills
-    # the height of its metric box under the label.
-    ("RobotoBold148", 126, "Roboto_700Bold.ttf"),
+    # Values: large enough for the biggest number on either board, and
+    # only the characters numbers need (see VALUE_RANGE).
+    ("RobotoBoldValues", 184, "Roboto_700Bold.ttf"),
 ]
+VALUE_RANGE = (ord("-"), ord("9"))
 
 # Downloaded font assets: filename -> pinned source URL.
 FONT_URLS = {
@@ -111,8 +112,9 @@ def main():
     ]
     structs = []
     for name, size, ttf_name in FONTS:
+        first, last = VALUE_RANGE if name == "RobotoBoldValues" else (FIRST, LAST)
         cell_h, widths, offsets, blob = rasterize(
-            ensure_font(fonts_dir, ttf_name), size, range(FIRST, LAST + 1))
+            ensure_font(fonts_dir, ttf_name), size, range(first, last + 1))
         pfx = name.lower()
         lines.append(emit_array(f"{pfx}_bitmaps", blob, suffix="uint8_t"))
         lines.append(emit_array(f"{pfx}_offsets", offsets, fmt="{}", suffix="uint32_t"))
@@ -120,7 +122,7 @@ def main():
         lines.append("")
         structs.append(
             f"const gfx_font_t {name} = {{\n"
-            f"    {cell_h}, {FIRST}, {LAST},\n"
+            f"    {cell_h}, {first}, {last},\n"
             f"    {pfx}_bitmaps, {pfx}_offsets, {pfx}_widths, {pfx}_widths,\n"
             f"}};")
     # Dash glyphs (GlyphIcons), pre-rendered at 2x display

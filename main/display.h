@@ -10,24 +10,23 @@
 
 // Logical (landscape) resolution the views render at, and the sizes
 // of the dash view that depend on it: the first two column widths (the
-// third takes the rest), the gaps the dividers sit in, and label height.
+// third takes the rest), chosen so each column's widest number fills
+// it, and the label height.
 #if CONFIG_S3DASH_BOARD_AMOLED_191
 #define LCD_H_RES 536
 #define LCD_V_RES 240
-static constexpr int kDashHeroWidth = 226;
-static constexpr int kDashMiddleWidth = 132;
-static constexpr int kDashColumnGap = 14;
-static constexpr int kDashRowGap = 14;
+static constexpr int kDashHeroWidth = 236;
+static constexpr int kDashMiddleWidth = 150;
 static constexpr int kDashLabelSize = 30;
 #else
 #define LCD_H_RES 640
 #define LCD_V_RES 180
-static constexpr int kDashHeroWidth = 240;
-static constexpr int kDashMiddleWidth = 172;
-static constexpr int kDashColumnGap = 16;
-static constexpr int kDashRowGap = 10;
+static constexpr int kDashHeroWidth = 311;
+static constexpr int kDashMiddleWidth = 112;
 static constexpr int kDashLabelSize = 24;
 #endif
+static constexpr int kDashDivider = 2; // line between cells
+static constexpr int kDashPad = 8;     // space around everything in a cell
 
 #ifndef S3DASH_HOST_TEST
 

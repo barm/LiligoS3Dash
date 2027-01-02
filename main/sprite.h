@@ -27,7 +27,7 @@ namespace fonts {
     // Defined in fonts_roboto.h. All digits are the same width.
     extern const gfx_font_t Roboto18;      // Connecting screen
     extern const gfx_font_t RobotoBold48;  // labels
-    extern const gfx_font_t RobotoBold148; // values
+    extern const gfx_font_t RobotoBoldValues; // values: '-' to '9' only
     extern const gfx_font_t GlyphIcons; // pre-rendered dash glyphs at 2x, AA-filtered (index = Glyph - 1)
     extern const uint8_t GlyphInkLeft[];   // per-glyph ink box within the GlyphIcons cell
     extern const uint8_t GlyphInkTop[];

@@ -958,3 +958,9 @@ pins, which sit behind a diode from USB; the Long's VBUS pins do not.
 
 `CONFIG_S3DASH_MOCK_THREE_DIGITS` keeps the simulated pressures and
 temperatures at three digits, for checking the layout.
+
+Dash layout: every cell keeps `kDashPad` (8 px) clear inside the dividers
+and panel edges. Numbers are sized by the ink of their digits, not the font's
+cell, for the widest value the cell shows (888, or -888 for steering), so
+they never change size. The column widths in `display.h` are picked per
+board to suit that. `RobotoBoldValues` holds only "-" to "9".
