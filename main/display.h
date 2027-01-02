@@ -16,17 +16,17 @@
 #define LCD_H_RES 536
 #define LCD_V_RES 240
 static constexpr int kDashHeroWidth = 232;
-static constexpr int kDashMiddleWidth = 152;
+static constexpr int kDashMiddleWidth = 148;
 static constexpr int kDashLabelSize = 30;
 #else
 #define LCD_H_RES 640
 #define LCD_V_RES 180
-static constexpr int kDashHeroWidth = 306;
-static constexpr int kDashMiddleWidth = 116;
+static constexpr int kDashHeroWidth = 300;
+static constexpr int kDashMiddleWidth = 118;
 static constexpr int kDashLabelSize = 24;
 #endif
 static constexpr int kDashDivider = 2; // line between cells
-static constexpr int kDashPad = 10;    // space around everything in a cell
+static constexpr int kDashPad = 12;    // space around everything in a cell
 
 #ifndef S3DASH_HOST_TEST
 
