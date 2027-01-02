@@ -326,11 +326,11 @@ int main()
         MovingAverage pass(1);
         CHECK(pass.push(7) == 7 && pass.push(-3) == -3, "ma window 1 passthrough");
 
-        // Bubble geometry: center at 0, ends at the limits, clamped.
-        CHECK(bubble_center_x(0, 100, 10, -720, 720, 0) == 50, "bubble center");
-        CHECK(bubble_center_x(0, 100, 10, -720, 720, -720) == 5, "bubble min");
-        CHECK(bubble_center_x(0, 100, 10, -720, 720, 720) == 95, "bubble max");
-        CHECK(bubble_center_x(0, 100, 10, -720, 720, 9999) == 95, "bubble clamp");
+        // Dot geometry: center at 0, ends at the limits, outside beyond.
+        CHECK(dot_center_x(0, 100, 10, -180, 180, 0) == 50, "dot center");
+        CHECK(dot_center_x(0, 100, 10, -180, 180, -180) == 5, "dot min");
+        CHECK(dot_center_x(0, 100, 10, -180, 180, 180) == 95, "dot max");
+        CHECK(dot_center_x(0, 100, 10, -180, 180, 300) > 105, "dot leaves the track");
 
         // Three digits fill their cell: kDashPad clear on both sides,
         // and above and below unless the width is what limits it.
@@ -368,7 +368,7 @@ int main()
             sd.steering = steer;
             sprite.fillScreen(0);
             BubbleLevelGauge bg("STEER", nullptr, Metric::Steering, Glyph::SteeringWheel,
-                                -720, 720, 1);
+                                -180, 180, 1);
             bg.draw(&sprite, {0, 0, 200, 85}, sd);
             int left = 0, right = 0;
             for (int yy = 60; yy < 85; yy++)
@@ -378,9 +378,26 @@ int main()
                     }
             return std::pair<int, int>(left, right);
         };
-        auto atMin = vialWhite(-720), atMax = vialWhite(720);
-        CHECK(atMin.first > atMin.second, "bubble at -720: left %d right %d", atMin.first, atMin.second);
-        CHECK(atMax.second > atMax.first, "bubble at +720: left %d right %d", atMax.first, atMax.second);
+        auto atMin = vialWhite(-150), atMax = vialWhite(150), beyond = vialWhite(500);
+        CHECK(atMin.first > atMin.second, "dot at -150: left %d right %d", atMin.first, atMin.second);
+        CHECK(atMax.second > atMax.first, "dot at +150: left %d right %d", atMax.first, atMax.second);
+        CHECK(beyond.first + beyond.second == 0, "dot past the end still shows %d px", beyond.first + beyond.second);
+
+        // Round corners: empty at the very corner, and the four match.
+        {
+            dash_data_t pd{};
+            pd.throttle_per = 100;
+            sprite.fillScreen(0);
+            PedalGauge pg;
+            pg.draw(&sprite, {0, 0, 200, 85}, pd);
+            const int x0 = kDashPad, x1 = 200 - kDashPad - 1, y0 = 2 * kDashPad + kDashLabelSize, y1 = 85 - kDashPad - 1;
+            auto px = [&](int x, int y) { return fb[y * LCD_H_RES + x]; };
+            CHECK(px(x0, y0) == 0 && px((x0 + x1) / 2, y0) == Color::COLOR_WHITE, "pedal bar: corner not rounded");
+            for (int i = 0; i < 15; i++)
+                for (int k = 0; k < 15; k++)
+                    CHECK(px(x0 + i, y0 + k) == px(x1 - i, y0 + k) && px(x0 + i, y0 + k) == px(x0 + i, y1 - k),
+                          "pedal bar: corners differ at %d,%d", i, k);
+        }
     }
 
     // --- CAN frame decode: golden frames (dash_data.cpp) ---

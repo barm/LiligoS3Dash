@@ -155,10 +155,11 @@ private:
     MovingAverage filter;
 };
 
-// X center of the bubble for `value` in a track of width `trackW`
-// starting at `trackX`, bubble width `bubbleW`. Exposed for tests.
-int bubble_center_x(int trackX, int trackW, int bubbleW,
-                    int minValue, int maxValue, int value);
+// X center of the steering dot for `value` in a track of width `trackW`
+// starting at `trackX`. Values out of range land outside the track.
+// Exposed for tests.
+float dot_center_x(int trackX, int trackW, int dotSize,
+                   int minValue, int maxValue, int value);
 
 // Throttle/brake: two overlaid left-to-right bars (white throttle,
 // red brake) under a two-tone label.

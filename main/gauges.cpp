@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -15,6 +16,9 @@ constexpr int kBoxPad = kDashPad;
 constexpr int kGlyphSize = kDashLabelSize;
 constexpr int kGlyphGap = 8;
 constexpr int kVialHeight = 16;
+constexpr int kDotInset = 2; // steering dot to the edge of its bar
+constexpr int kDotSize = kVialHeight - 2 * kDotInset;
+constexpr int kPedalRadius = 12;
 
 // Ink span of a glyph drawn at slot x with the given size: {left
 // offset, width} in px, from the generator's measured ink boxes in
@@ -66,6 +70,96 @@ Rect labelRow(Sprite *sprite, Rect box, Glyph glyph, const char *label,
         *endX = textX + sprite->textWidth(label) + (label2 ? sprite->textWidth(label2) : 0);
     return rect_below(inner, kDashLabelSize, kBoxPad);
 }
+
+// Share (0..1) of pixel (px, py) for which inside(x, y) holds.
+template <typename F> float pixelCoverage(int px, int py, F inside)
+{
+    int hits = 0;
+    for (int sy = 0; sy < 4; sy++)
+        for (int sx = 0; sx < 4; sx++)
+            hits += inside(px + (sx + 0.5f) / 4, py + (sy + 0.5f) / 4);
+    return hits / 16.0f;
+}
+
+// A bar with continuous corners: the curve starts about 1.5 radii from
+// the corner and eases in, instead of switching from straight to a
+// circle. Where the bar is too thin for that, its ends are half circles.
+class RoundBar
+{
+public:
+    RoundBar(Rect r, int radius) : r(r)
+    {
+        constexpr float kReach = 1.528f;
+        const float reach = std::min(radius * kReach, std::min(r.w, r.h) / 2.0f);
+        size = (int)ceilf(reach);
+        const float n = 2 + 1.25f * (reach / radius - 1) / (kReach - 1);
+        // The masks are slow to work out: keep one per bar.
+        static std::vector<Corner> cache;
+        for (size_t i = 0; i < cache.size(); i++)
+            if (cache[i].reach == reach && cache[i].n == n)
+                corner = i;
+        if (corner < 0) {
+            Corner c{ reach, n, std::vector<uint8_t>(size * size) };
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                    c.mask[y * size + x] = (uint8_t)lroundf(255 * pixelCoverage(x, y, [&](float fx, float fy) {
+                        const float u = std::max(0.0f, 1 - fx / reach), v = std::max(0.0f, 1 - fy / reach);
+                        return powf(u, n) + powf(v, n) <= 1;
+                    }));
+            cache.push_back(std::move(c));
+            corner = (int)cache.size() - 1;
+        }
+        mask = cache[corner].mask.data();
+    }
+
+    // The part of the bar between two columns.
+    void fill(Sprite *sprite, int x0, int x1, uint16_t color) const
+    {
+        x0 = std::max(x0, r.x);
+        x1 = std::min(x1, r.right());
+        const int midFrom = std::max(x0, r.x + size), midTo = std::min(x1, r.right() - size);
+        sprite->fillRect(midFrom, r.y, midTo - midFrom, r.h, color);
+        for (int x = x0; x < x1; x++) {
+            if (x == midFrom && midTo > midFrom)
+                x = midTo; // the middle is done
+            if (x >= x1)
+                break;
+            for (int y = r.y; y < r.bottom(); y++)
+                sprite->blendPixel(x, y, color, alpha(x, y));
+        }
+    }
+
+    // A circle centered in the bar's height, cut off at the bar's edge.
+    void dot(Sprite *sprite, float cx, int diameter, uint16_t color) const
+    {
+        const float cy = r.y + r.h / 2.0f, rad = diameter / 2.0f;
+        const int x0 = std::max(r.x, (int)floorf(cx - rad)), x1 = std::min(r.right(), (int)ceilf(cx + rad));
+        for (int y = (int)floorf(cy - rad); y < (int)ceilf(cy + rad); y++)
+            for (int x = x0; x < x1; x++) {
+                const float c = pixelCoverage(x, y, [&](float fx, float fy) {
+                    return (fx - cx) * (fx - cx) + (fy - cy) * (fy - cy) <= rad * rad;
+                });
+                sprite->blendPixel(x, y, color, (int)(c * alpha(x, y)));
+            }
+    }
+
+private:
+    struct Corner {
+        float reach, n;
+        std::vector<uint8_t> mask; // top left corner, 0..255
+    };
+
+    int alpha(int x, int y) const
+    {
+        const int dx = std::min(x - r.x, r.right() - 1 - x), dy = std::min(y - r.y, r.bottom() - 1 - y);
+        return dx >= size || dy >= size ? 255 : mask[dy * size + dx];
+    }
+
+    Rect r;
+    int size = 0;
+    int corner = -1;
+    const uint8_t *mask = nullptr;
+};
 
 // Where the digits' ink sits in their cells: the font leaves room above,
 // below and beside it that must not count as padding.
@@ -189,16 +283,11 @@ GaugeState threshold_state(const Thresholds &t, int value)
     return GaugeState::Normal;
 }
 
-int bubble_center_x(int trackX, int trackW, int bubbleW,
-                    int minValue, int maxValue, int value)
+float dot_center_x(int trackX, int trackW, int dotSize,
+                   int minValue, int maxValue, int value)
 {
-    if (value < minValue)
-        value = minValue;
-    if (value > maxValue)
-        value = maxValue;
-    const int travel = trackW - bubbleW;
-    const int offset = (int)((long)(value - minValue) * travel / (maxValue - minValue));
-    return trackX + bubbleW / 2 + offset;
+    const float frac = (float)(value - minValue) / (float)(maxValue - minValue);
+    return trackX + dotSize / 2.0f + frac * (trackW - dotSize);
 }
 
 const char *NumericGauge::labelText() const
@@ -262,18 +351,13 @@ void BubbleLevelGauge::paint(Sprite *sprite, Rect box)
     sprite->setTextColor(Color::COLOR_WHITE);
     drawValueFit(sprite, std::to_string(value).c_str(), kWidest, useBeside ? beside : under);
 
-    // The vial: 2px outline plus a single 2px center line (zero
-    // mark) -- 1px lines wash out on the real panel.
-    sprite->fillRect(vial.x, vial.y, vial.w, 2, Color::COLOR_GRAY_DARK);
-    sprite->fillRect(vial.x, vial.bottom() - 2, vial.w, 2, Color::COLOR_GRAY_DARK);
-    sprite->fillRect(vial.x, vial.y, 2, vial.h, Color::COLOR_GRAY_DARK);
-    sprite->fillRect(vial.right() - 2, vial.y, 2, vial.h, Color::COLOR_GRAY_DARK);
-    const int cx = vial.x + vial.w / 2;
-    const int bubbleW = vial.w / 8 < 10 ? 10 : (vial.w / 8 > 26 ? 26 : vial.w / 8);
-    sprite->fillRect(cx - 1, vial.y - 2, 2, vial.h + 4, Color::COLOR_GRAY_LIGHT);
-    // The bubble.
-    const int bcx = bubble_center_x(vial.x + 2, vial.w - 4, bubbleW, minValue, maxValue, value);
-    sprite->fillRect(bcx - bubbleW / 2, vial.y + 4, bubbleW, vial.h - 8, Color::COLOR_WHITE);
+    // The bar, its zero mark, and the dot on top. Past the ends of the
+    // range the dot slides out of the bar.
+    const RoundBar bar(vial, vial.h / 2);
+    bar.fill(sprite, vial.x, vial.right(), Color::COLOR_GRAY_DARK);
+    bar.fill(sprite, vial.x + vial.w / 2 - 1, vial.x + vial.w / 2 + 1, Color::COLOR_GRAY_LIGHT);
+    bar.dot(sprite, dot_center_x(vial.x + kDotInset, vial.w - 2 * kDotInset, kDotSize, minValue, maxValue, value),
+            kDotSize, Color::COLOR_WHITE);
 }
 
 bool PedalGauge::update(const dash_data_t &data)
@@ -288,9 +372,12 @@ void PedalGauge::paint(Sprite *sprite, Rect box)
 {
     changed = false;
     const Rect bar = labelRow(sprite, box, Glyph::Pedals, "PEDALS", nullptr, 0);
-    sprite->fillRect(bar.x, bar.y, bar.w, bar.h, Color::COLOR_GRAY_DARK);
-    sprite->progressBarFromLeft(bar.x, bar.y, bar.w, bar.h,
-                                (double)throttle / 100, Color::COLOR_WHITE);
-    sprite->progressBarFromLeft(bar.x, bar.y, bar.w, bar.h,
-                                (double)brake / 100, Color::COLOR_RED);
+    // Brake in front of throttle in front of the empty bar, drawn side
+    // by side so that no color shows through at the soft edges.
+    auto at = [&](int percent) { return bar.x + bar.w * std::clamp(percent, 0, 100) / 100; };
+    const int brakeEnd = at(brake), throttleEnd = std::max(brakeEnd, at(throttle));
+    const RoundBar round(bar, kPedalRadius);
+    round.fill(sprite, bar.x, brakeEnd, Color::COLOR_RED);
+    round.fill(sprite, brakeEnd, throttleEnd, Color::COLOR_WHITE);
+    round.fill(sprite, throttleEnd, bar.right(), Color::COLOR_GRAY_DARK);
 }

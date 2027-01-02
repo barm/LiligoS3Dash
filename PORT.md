@@ -964,3 +964,6 @@ and panel edges. Numbers are sized by the ink of their digits, not the font's
 cell, for the widest value the cell shows (888, or -888 for steering), so
 they never change size. The column widths in `display.h` are picked per
 board to suit that. `RobotoBoldValues` holds only "-" to "9".
+
+The steering bar spans one turn of the wheel, 180 degrees each way. Past
+that the dot slides out of the bar; the number still shows the angle.

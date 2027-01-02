@@ -46,11 +46,6 @@ void Sprite::fillRect(int x, int y, int w, int h, uint16_t color)
     }
 }
 
-void Sprite::progressBarFromLeft(int x, int y, int width, int height, double fraction, uint16_t color)
-{
-    fillRect(x, y, (int)(width * fraction), height, color);
-}
-
 // ---------------------------------------------------------------- fonts
 
 int Sprite::glyphAdvance(const gfx_font_t *font, char c) const

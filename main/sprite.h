@@ -66,13 +66,6 @@ public:
     // (x, y) is the cell origin, scale maps cell px to output px.
     void drawVectorGlyph(const fonts::VectorGlyph &vg, int x, int y, float scale, uint16_t color);
 
-    // Fills the left `fraction` (0-1) of the rectangle.
-    void progressBarFromLeft(int x, int y, int width, int height, double fraction, uint16_t color);
-
-    // Push the whole framebuffer to the panel (nothing in host builds).
-    void flush(Display *display);
-
-private:
     // Alpha-blend a pixel over the framebuffer (alpha 0..255) --
     // the antialiasing path for text and glyphs.
     void blendPixel(int x, int y, uint16_t color, int alpha)
@@ -80,6 +73,11 @@ private:
         if ((unsigned)x < (unsigned)_width && (unsigned)y < (unsigned)_height && alpha > 0)
             blend(&_buffer[y * _width + x], color, alpha);
     }
+
+    // Push the whole framebuffer to the panel (nothing in host builds).
+    void flush(Display *display);
+
+private:
     static void blend(uint16_t *px, uint16_t color, int alpha)
     {
         if (alpha >= 255) {

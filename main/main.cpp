@@ -1,4 +1,4 @@
-#include <algorithm>
+#include <cstdlib>
 #include <atomic>
 #include <cinttypes>
 #include <cstdio>
@@ -321,8 +321,10 @@ static void vTask_DataMock(void *pvParameter)
 #if CONFIG_S3DASH_MOCK_THREE_DIGITS
         out.oil_pressure0 += 100;
         out.oil_pressure1 += 100;
-        out.oil_temp = std::max(out.oil_temp, 100);
-        out.engine_coolant_temp = std::max(out.engine_coolant_temp, 100);
+        // Slowly up and down in the 200s, below the warning colors.
+        const int swing = abs((int)(step / 30 % 80) - 40); // 0..40
+        out.oil_temp = 205 + swing;
+        out.engine_coolant_temp = 202 + swing / 2;
 #endif
         DashData::note_frame_received(); // the sim never goes stale
         dash_data_share.rpm = out.rpm;

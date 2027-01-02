@@ -28,8 +28,8 @@ private:
     // Thresholds: oil pressure is low-bad (warn <= 12 psi, error
     // <= 7; the RPM-aware alarm in input.cpp stays the primary
     // warning, and uses the unsmoothed value), temps are high-bad.
-    // Steering is a bubble level over +/-720 deg with a 5-frame
-    // smoothing window.
+    // Steering is a bubble level over one turn of the wheel, half a turn
+    // each way, with a 5-frame smoothing window.
     NumericGauge oilpGauge{ "OILP", "PSI", Metric::OilPressure, Glyph::OilCan,
                             Thresholds{ true, false, 12, 7 }, kOilSmoothFrames };
     NumericGauge oiltGauge{ "OILT ", "F", Metric::OilTemp, Glyph::OilTemp,
@@ -40,7 +40,7 @@ private:
     NumericGauge steerGauge{ "BRIGHT ", "%", Metric::Brightness, Glyph::None };
 #else
     BubbleLevelGauge steerGauge{ "STEER", nullptr, Metric::Steering, Glyph::SteeringWheel,
-                                 -720, 720, 5 };
+                                 -180, 180, 5 };
 #endif
     PedalGauge pedalGauge;
 
